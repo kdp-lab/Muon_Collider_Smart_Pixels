@@ -69,7 +69,7 @@
 
 /* Define track list size */
 
-#define NMUON  50000
+#define NMUON  500
 
 /* Define the number of steps in the crrc response function */
 
@@ -170,7 +170,7 @@ static int Nscale = 1;  /* This doesn't cause additional fluctuations (we alread
     if(argc == 6) {
       sscanf(argv[1],"%d", &frun);
       if(frun < 1 || frun > TEMPMAX) {printf("frun %d is illegal, quit \n", frun); return 0;}
-      runsize = 30000;
+      runsize = 3000000;
       printf("Skipping %d blocks of runsize %d \n", frun-1, runsize);
       sscanf(argv[2],"%s", &track_list);
       sscanf(argv[3],"%s", &outfile);
@@ -365,8 +365,8 @@ static int Nscale = 1;  /* This doesn't cause additional fluctuations (we alread
 	ofp = fopen(outfile, "a");
 	fprintf(ofp,"<cluster>\n");
 	fprintf(ofp,
-		"%f %f %f %f %f %f %d %f %f %f %f %d \n", 
-		vect[0], vect[1], vect[2], vect[3], vect[4], vect[5], neh, ylocal[ievent], zglobal[ievent], pttrack[ievent], hittime[ievent], PID[ievent]);
+		"%f %f %f %f %f %f %d %f %f %f %f %d %d \n", 
+		vect[0], vect[1], vect[2], vect[3], vect[4], vect[5], neh, ylocal[ievent], zglobal[ievent], pttrack[ievent], hittime[ievent], PID[ievent], ievent);
 	for(k = 1; k<=NCRRC; ++k) {
 	  fprintf(ofp,"<time slice %f ps>\n", k*stimstp);
 	  for (j = 0; j < TYSIZE; ++j) {
