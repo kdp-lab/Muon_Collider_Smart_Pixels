@@ -36,6 +36,7 @@ file_list = ["./edmTestFiles/sim_output.edm4hep.root","./edmTestFiles/sim_output
 file_list = ["./edmTestFiles/sim_output_mu1.edm4hep.root","./edmTestFiles/sim_output_nu1.edm4hep.root","./edmTestFiles/sim_output_H1.edm4hep.root",]
 file_list = ["./edmTestFiles/digi_output_mu2.edm4hep.root",] + ["./edmTestFiles/sim_output_mu1.edm4hep.root","./edmTestFiles/sim_output_nu1.edm4hep.root","./edmTestFiles/sim_output_H1.edm4hep.root",]
 file_list = ["./edmTestFiles/digi_output_mu1.edm4hep.root","./edmTestFiles/digi_output_nu1.edm4hep.root","./edmTestFiles/digi_output_H1.edm4hep.root",]
+file_list = ["./edmTestFiles/digi_output_mu1_fullTime.edm4hep.root","./edmTestFiles/digi_output_nu1_fullTime.edm4hep.root","./edmTestFiles/digi_output_H1_fullTime.edm4hep.root",]
 # file_list = ["./edmTestFiles/digi_output_mu2.edm4hep.root",]
 # file_list = ["./edmTestFiles/digi_real.edm4hep.root",]
 track_count=0

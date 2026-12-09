@@ -305,7 +305,7 @@ output_dir_parquet = f"{output_dir}/Parquet_Files"
 #output_dir_fluka = f"{output_dir}/FLUKA"
 
 output_dirs=[output_dir_pgun, output_dir_detsim, output_dir_tracklists, output_dir_pixelav, output_dir_parquet]
-
+print(START_STEP)
 if START_STEP==0:
     for dir in output_dirs:
         os.makedirs(dir)
@@ -315,7 +315,7 @@ else:
         os.makedirs(dir)
 
 # set up MuColl environment
-if START_STEP <= 3: 
+if START_STEP < 3: 
     # Load environment from relevant setup.sh for running a particle gun, detector simulation, and reading/processing resulting sclio file
     env=os.environ.copy()
     env.update(get_env_from_setup('/cvmfs/muoncollider.cern.ch/release/2.8-patch2/setup.sh'))
