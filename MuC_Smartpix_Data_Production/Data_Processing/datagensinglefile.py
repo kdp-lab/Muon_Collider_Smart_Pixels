@@ -26,68 +26,41 @@ def parseFile(filein):
         #print("Header: ", header)
         #print("Pixelstats: ", pixelstats)
 
-        readyToGetTruth = False
-        readyToGetTimeSlice = False
+        nSlices, nRows, nCols = 20, 13, 21
+        linesPerCluster = 2 + nSlices*(nRows+1)
+        if len(lines) % linesPerCluster != 0:
+                raise ValueError(f"{len(lines)} lines is not a multiple of {linesPerCluster}")
+        nClusters = len(lines)//linesPerCluster
 
-        clusterctr = 0
-        cluster_truth =[]
-        timeslice = 0
-        cur_slice = []
-        cur_cluster = []
-        events = []
-        
-        for line in lines:
-                ## Start of the cluster
-                if "<cluster>" in line:
-                        readyToGetTruth = True
-                        readyToGetTimeSlice = False
-                        clusterctr += 1
-                        
-                        # Create an empty cluster
-                        cur_cluster = []
-                        timeslice = 0
-                        # move to next line
-                        continue
+        print("Parsing file: ", filein)
+        cluster_truth = []
+        arr_events = np.empty((nClusters, nSlices, nRows*nCols))
+        for k in range(nClusters):
+                if (k+1) % 10000 == 0:
+                        print(f"Processed {k+1}/{nClusters} clusters")
+                block = lines[k*linesPerCluster:(k+1)*linesPerCluster]
 
-                # the line after cluster is the truth
-                if readyToGetTruth:
-                        cluster_truth.append(line.strip().split())
-                        readyToGetTruth = False
+                if block[0].strip() != "<cluster>":
+                        raise ValueError(f"Cluster {k}: expected <cluster>, got {block[0]!r}")
+                truth = block[1].split()
+                if len(truth) != 13:
+                        raise ValueError(f"Cluster {k}: expected 13 truth fields, got {len(truth)}")
+                body = block[2:]
+                if not all(l.startswith("<time slice") for l in body[::nRows+1]):
+                        raise ValueError(f"Cluster {k}: time slice headers not where expected")
 
-                        # move to next line
-                        continue
+                data = [l for j, l in enumerate(body) if j % (nRows+1)]
+                cur_cluster = np.array(" ".join(data).split(), dtype=float).reshape(nSlices, nRows*nCols).tolist()
 
-                ## Put cluster information into np array
-                if "time slice" in line:
-                        readyToGetTimeSlice = True
-                        cur_slice = []
-                        timeslice += 1
-                        # move to next line
-                        continue
+                cluster_truth.append(truth)
+                adjustCluster(cur_cluster, cluster_truth)
+                arr_events[k] = cur_cluster
 
-                if readyToGetTimeSlice:
-                        cur_row = line.strip().split()
-                        cur_slice += [float(item) for item in cur_row]
-
-                        # When you have all elements of the 2D image:
-                        if len(cur_slice) == 13*21:
-                                cur_cluster.append(cur_slice)
-
-                        # When you have all time slices:
-                        if len(cur_cluster) == 20:
-                                adjustCluster(cur_cluster,cluster_truth)
-
-                                events.append(cur_cluster)
-                                readyToGetTimeSlice = False
-
-                                
-
-        #print("Number of clusters = ", len(cluster_truth))
-        #print("Number of events = ",len(events))
-        #print("Number of time slices in cluster = ", len(events[0]))
+        print("Number of clusters = ", len(cluster_truth))
+        print("Number of events = ",len(arr_events))
+        print("Number of time slices in cluster = ", arr_events.shape[1])
 
         arr_truth = np.array(cluster_truth)
-        arr_events = np.array( events )
 
         return arr_events, arr_truth
 
@@ -98,7 +71,7 @@ def adjustCluster(cluster, truth):
         pixelNo = np.arange(0,13) 
         lastSlice = cluster[19]
         for i in range(13):
-                charge[i] = np.sum(lastSlice[i*21:(i+1)*21+1])
+                charge[i] = np.sum(lastSlice[i*21:(i+1)*21])
         center = int(np.round(np.sum(charge*pixelNo)/np.sum(charge)))
 
         # adjust array
@@ -133,7 +106,7 @@ def adjustCluster(cluster, truth):
                 for k in range(len(cluster)):
                         for i in range(13):
                                 for j in range(nCols):
-                                        cluster[k].insert(20+i*21,0)
+                                        cluster[k].insert(21+i*21,0)
                                         cluster[k].pop(i*21)
         if nCols<0:
                 for k in range(len(cluster)):
@@ -147,10 +120,12 @@ def adjustCluster(cluster, truth):
 
 
 def makeParquet(input_file, output_file):
+        print('Parsing input file: ', input_file)
         arr_events, arr_truth = parseFile(filein=input_file)
 
-        #truth quantities - all are dumped to DF                                                                                                                           
-        df = pd.DataFrame(arr_truth, columns = ['x-entry', 'y-entry','z-entry', 'n_x', 'n_y', 'n_z', 'number_eh_pairs', 'y-local', 'z-global', 'pt',  'hit_time', 'PID'])
+        #truth quantities - all are dumped to DF    
+        print('Making truth df')                                                                                                                       
+        df = pd.DataFrame(arr_truth, columns = ['x-entry', 'y-entry','z-entry', 'n_x', 'n_y', 'n_z', 'number_eh_pairs', 'y-local', 'z-global', 'pt',  'hit_time', 'PID', 'index_in_tracklist'])
         cols = df.columns
         for col in cols:
             df[col] = df[col].astype(float)
@@ -166,10 +141,10 @@ def makeParquet(input_file, output_file):
         df['adjusted_hit_time_30ps_gaussian'] = df['adjusted_hit_time']+np.random.normal(loc=0,scale=30e-3,size=len(df['adjusted_hit_time']))
         df['adjusted_hit_time_60ps_gaussian'] = df['adjusted_hit_time']+np.random.normal(loc=0,scale=60e-3,size=len(df['adjusted_hit_time']))
 
-        #print("The shape of the event array: ", arr_events.shape)
-        #print("The ndim of the event array: ", arr_events.ndim)
-        #print("The dtype of the event array: ", arr_events.dtype)
-        #print("The size of the event array: ", arr_events.size)
+        print("The shape of the event array: ", arr_events.shape)
+        print("The ndim of the event array: ", arr_events.ndim)
+        print("The dtype of the event array: ", arr_events.dtype)
+        print("The size of the event array: ", arr_events.size)
     
         df2 = {}
         df2list = []
