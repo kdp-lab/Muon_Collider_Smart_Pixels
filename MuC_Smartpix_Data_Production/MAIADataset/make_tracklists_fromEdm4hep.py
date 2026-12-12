@@ -33,15 +33,16 @@ def main(
         count = 0,
         fileCountStart = 0,
         fileCountLimit = 1000,
-        filterSecondaries=True,
+        filterSecondaries=False,
         addMCParticle=True,
         float_precision=5,
-        readBIB = False,
+        readBIB = True,
 ):
     if directory is not None:
             file_list = [entry.path if entry.is_file() else "" for entry in os.scandir(directory)]
     if globStr is not None:
         file_list = [filename for filename in glob.iglob(globStr)]
+    file_list = ["./edmTestFiles/digi_output_mugun_v32_real_nowindow.edm4hep.root"] # Hax
     for file_path in file_list:
         if break_loop:
                 break
@@ -70,10 +71,15 @@ def processEdmFileToTrack(file_path,collectionBranch = "VertexBarrelCollection",
     """
     with uproot.open(file_path) as f:
         # print( f.keys())
+        print("Processing collectionBranch:", collectionBranch)
         vertexEventsDf,eventMcDf = collectionDfFromTree(f,collectionBranch=collectionBranch)
+        print("Number of events in vertexEventsDf:", len(vertexEventsDf))
         # print(vertexEventsDf)
         _,hitDf = collectionDfToFlatHits(vertexEventsDf)
+        print("Number of hits in hitDf:", len(hitDf))
         edm4hepTracksUtils.addDecodedCellId(hitDf)
+        hitDf = hitDf[hitDf['cellID.layer'] == 0] # Only VXB L0 for now
+        print("Number of hits in hitDf after layer filter:", len(hitDf))
         if hitDf.empty:
             print("this file empty of hits")
             return None,None
@@ -96,7 +102,7 @@ def processEdmFileToTrack(file_path,collectionBranch = "VertexBarrelCollection",
     
 def collectionDfFromTree(f: uproot.reading.ReadOnlyDirectory,collectionBranch = "VertexBarrelCollection",collectionBranchIndex="",mcBranch="MCParticles",getMcDf=True):
     assert isinstance(f,uproot.reading.ReadOnlyDirectory)
-    assert ("events;1" in f.keys()) or ("events;2" in f.keys()) or ("events;3" in f.keys())
+    # assert ("events;1" in f.keys()) or ("events;2" in f.keys()) or ("events;3" in f.keys())
     if collectionBranchIndex=="":
         collectionBranchIndex = "_"+collectionBranch+"_particle"
     assert collectionBranch in f["events"].keys()
@@ -121,17 +127,40 @@ def collectionDfFromTree(f: uproot.reading.ReadOnlyDirectory,collectionBranch = 
         eventMcDf=pd.DataFrame()
     return eventHitDf,eventMcDf
 
-def collectionDfToFlatHits(eventsDf:pd.DataFrame):
-    hitRows = []
-    for ievent in eventsDf.index:#works for empty rows (e.g. neutrino gun, photon gun, etc.)
-        row=eventsDf.loc[ievent]
-        firstKey = row.keys()[0]
-        for ihit in range(len(row[firstKey])):
-            hitRow = {".".join(key.split(".")[1:]):row[key][ihit] for key in row.keys()}
-            hitRow["ievent"] =ievent;
-            hitRows.append(hitRow)
-    hitDf = pd.DataFrame(hitRows)
-    return hitRows,hitDf
+# def collectionDfToFlatHits(eventsDf:pd.DataFrame):
+#     hitRows = []
+#     for ievent in eventsDf.index:#works for empty rows (e.g. neutrino gun, photon gun, etc.)
+#         row=eventsDf.loc[ievent]
+#         firstKey = row.keys()[0]
+#         for ihit in range(len(row[firstKey])):
+#             hitRow = {".".join(key.split(".")[1:]):row[key][ihit] for key in row.keys()}
+#             hitRow["ievent"] =ievent;
+#             hitRows.append(hitRow)
+#     hitDf = pd.DataFrame(hitRows)
+#     return hitRows,hitDf
+
+# rewritted by Claude following Ryan's instruction to remove loop over rows with concat.
+def collectionDfToFlatHits(eventsDf: pd.DataFrame):
+    """
+    Flatten an events DataFrame (one row per event, each cell a per-hit array)
+    into a hit DataFrame (one row per hit), with an 'ievent' column.
+    """
+    # strip the collection prefix, e.g. "VertexBarrelCollection.position.x" -> "position.x"
+    newNames = {key: ".".join(key.split(".")[1:]) for key in eventsDf.columns}
+
+    perEventDfs = []
+    for ievent in eventsDf.index:  # works for empty events (neutrino gun, photon gun, etc.)
+        row = eventsDf.loc[ievent]
+        eventDf = pd.DataFrame({newNames[key]: np.asarray(row[key]) for key in eventsDf.columns})
+        if eventDf.empty:
+            continue
+        eventDf["ievent"] = ievent
+        perEventDfs.append(eventDf)
+
+    if not perEventDfs:
+        return None, pd.DataFrame()  # same as before: empty, no columns, so hitDf.empty is True
+    hitDf = pd.concat(perEventDfs, ignore_index=True)
+    return None, hitDf
 
 # #rewritten by claude with explode
 # def collectionDfToFlatHits(eventsDf):

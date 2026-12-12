@@ -21,6 +21,7 @@ def run_executable(executable_path, options):
 def run_commands(commands):
     for command in commands:
         print(command)
+        print(' '.join(command))
         if "PixelAV" in command[0]:
             subprocess.run(command[1:], cwd=command[0])
         elif "ddsim" in command[0] or "pgun_lcio.py" in command[1] or "make_tracklists.py" in command[1]:
@@ -281,6 +282,7 @@ elif sum(start_options_bool) != 1:
     raise ValueError("Please provide only one intermediate step directory to start from.")
 else:
     START_STEP = start_options_bool.index(True) + 1
+    print(f"Starting from step {START_STEP}")
 
 # Use date and time to create unique output directory
 if START_STEP==0:
@@ -315,10 +317,11 @@ else:
         os.makedirs(dir)
 
 # set up MuColl environment
-if START_STEP <= 3: 
+if START_STEP <= 4: 
+    pass
     # Load environment from relevant setup.sh for running a particle gun, detector simulation, and reading/processing resulting sclio file
-    env=os.environ.copy()
-    env.update(get_env_from_setup('/cvmfs/muoncollider.cern.ch/release/2.8-patch2/setup.sh'))
+    # env=os.environ.copy()
+    # env.update(get_env_from_setup('/cvmfs/muoncollider.cern.ch/release/2.8-patch2/setup.sh'))
 else:
     env = None
 

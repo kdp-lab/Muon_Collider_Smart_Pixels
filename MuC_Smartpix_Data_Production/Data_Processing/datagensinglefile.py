@@ -158,7 +158,7 @@ def makeParquet(input_file, output_file):
                 df2list.append(np.array(e[-1]).flatten())
 
                 # All time slices
-                df3list.append(np.array(e).flatten())
+                # df3list.append(np.array(e).flatten())
 
                 max_val = np.amax(e)
 

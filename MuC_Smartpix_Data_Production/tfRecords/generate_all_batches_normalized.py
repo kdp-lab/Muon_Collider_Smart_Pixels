@@ -114,18 +114,18 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
 
     is_directory_recursive = False
     file_type      = "parquet"
-    data_format    = "3D"
+    data_format    = "2D"
     normalization  = 1
-    file_fraction  = 0.8
+    file_fraction  = 1.0 # Ryan was 0.8
     to_standardize = False
     transpose      = None
     x_feature_description = "all"
     filteringBIB   = True
-    shuffle_data   = True
+    shuffle_data   = False #Ryan turning off
 
     if is_single_timestamp:
         input_shape     = (1, 13, 21)
-        time_stamps     = [19]
+        time_stamps     = [0] if data_format == "2D" else [19]
         timestamp_suffix = "single"
     else:
         input_shape     = (20, 13, 21)
@@ -167,7 +167,7 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
     # ---- file counts --------------------------------------------------------
     def count_files(pattern):
         return len(glob.glob(
-            data_directory_path + pattern + data_format + "_*." + file_type,
+            data_directory_path + pattern + data_format + "_joined." + file_type,
             recursive=is_directory_recursive
         ))
 
@@ -241,7 +241,7 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
 
 
 def main():
-    datasetName = "Data_Set_2026V5_Oct"
+    datasetName = "Data_Set_20261210_235959_fullTime"
     data_root   = Path("/local/d1/smartpixML/2026Datasets/Data_Files/") / datasetName
     base_output_dir      = str(data_root / "TF_Records")
     data_directory_path  = str(data_root / "Parquet_Files") + "/"

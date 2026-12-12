@@ -1,10 +1,13 @@
 
 import os
 import numpy as np
-import matplotlib.pyplot as plt
 import pandas as pd
 # from plotUtils import *
 from matplotlib.transforms import Affine2D
+import matplotlib as mpl
+
+mpl.use('Agg')
+import matplotlib.pyplot as plt
 import mpl_toolkits.axisartist.floating_axes as floating_axes
 
 # from coordinateValidation_Utils import *
@@ -100,21 +103,29 @@ def plotMap(map_array, show, outpath, label, discrete=False, value_labels=None,
 
 def main():
 
-    datadir = '/Users/berobert/perlsux/Muon_Collider_Smart_Pixels/Data_Files/Data_Set_20261130_140400_pixelAV_with_index/'
-    # datadir = '/Users/berobert/perlsux/Muon_Collider_Smart_Pixels/Data_Files/Data_Set_20261204_201900_pixelAV_with_index/'
+    datadir = '/home/ryanroberts/smartpix/MCSP2/Data_Files/Data_Set_20261210_235959_fullTime/'
 
     # flp = 0
     # trackHeader = ["cota", "cotb", "p", "flp", "ylocal", "zglobal", "pt", "t", "hit_pdg"]
     # data = pd.read_csv('.BIB_tracklist0.txt',sep=' ',header=None,names=trackHeader)
 
-    truth_small = pd.read_parquet(f"{datadir}/Parquet_Files/signal_labels_0.parquet")
-    recon_small = pd.read_parquet(f"{datadir}/Parquet_Files/signal_recon2D_0.parquet")
-    tracklist = pd.read_csv(f"{datadir}/Track_Lists/digi_output_mugun_v32_real_berobert.edm4hep.root.vtxBarrelSimHitsDf2.csv")
-                
+    truth_small = pd.read_parquet(f"{datadir}/Parquet_Files/signal_labels_joined.parquet")
+    recon_small = pd.read_parquet(f"{datadir}/Parquet_Files/signal_recon2D_joined.parquet")
+    tracklist = pd.read_csv(f"{datadir}/Track_Lists/digi_output_mugun_v32_real_nowindow.edm4hep.root.overlay.simhits.csv")
+
+    # Parse quality (needed when using uproot conversion)
+    # Magic numbers from here: https://github.com/key4hep/EDM4hep/blob/main/edm4hep.yaml#L340
+    q = tracklist["quality"].astype(np.int64) & 0xFFFFFFFF 
+    tracklist["overlay"]   = (q & (1 << 31)).astype(bool)
+    tracklist["secondary"] = (q & (1 << 30)).astype(bool)
+
     clusters = recon_small.to_numpy().reshape(recon_small.shape[0],13,21)
 
     print(f"# of reco clusters: {len(recon_small)}\n# of truth clusters {len(truth_small)}")
     print(f"# of sim hits before pixelav: {len(tracklist)}")
+
+    print(f"Dropped sim hits:")
+    print(tracklist.iloc[~tracklist.index.isin(truth_small['index_in_tracklist'])])
 
     tracklist = tracklist.iloc[truth_small['index_in_tracklist']].reset_index(drop=True)
     l0mask = tracklist['cellID.layer'] == 0
@@ -130,8 +141,8 @@ def main():
 
     print(truth_small.columns)
     print(tracklist.columns)
-    # print(tracklist['position.z'])
-    # print(truth_small['z-global'])
+    print(tracklist['position.z'])
+    print(truth_small['z-global'])
     print(tracklist[['cellID.system', 'cellID.side', 'cellID.layer', 'cellID.module', 'cellID.sensor']].value_counts())
     print(truth_small[['adjusted_hit_time', 'adjusted_hit_time_30ps_gaussian']])
 

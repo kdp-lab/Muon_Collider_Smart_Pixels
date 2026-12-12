@@ -5,7 +5,7 @@ Description: Attempts to replicate make_tracklists but on edm4hep instead of slc
 
 Run with 
 ```
-apptainer run /cvmfs/unpacked.cern.ch/ghcr.io/muoncollidersoft/mucoll-sim-ubuntu24\:v3.1-amd64
+apptainer run /cvmfs/unpacked.cern.ch/ghcr.io/muoncollidersoft/mucoll-sim-ubuntu24:v3.1-amd64
 source /opt/setup_mucoll.sh
 python make_tracklists_edm4hepContain.py
 #then outside the container
@@ -38,6 +38,7 @@ file_list = ["./edmTestFiles/digi_output_mu2.edm4hep.root",] + ["./edmTestFiles/
 file_list = ["./edmTestFiles/digi_output_mu1.edm4hep.root","./edmTestFiles/digi_output_nu1.edm4hep.root","./edmTestFiles/digi_output_H1.edm4hep.root",]
 # file_list = ["./edmTestFiles/digi_output_mu2.edm4hep.root",]
 # file_list = ["./edmTestFiles/digi_real.edm4hep.root",]
+file_list = ["./edmTestFiles/digi_output_mugun_v32_real_nowindow.edm4hep.root"]
 track_count=0
 break_loop=False
 count = 0
@@ -73,8 +74,11 @@ def processFile(file_path):
         eventDfDict = edm4hepToDict.eventToDfs(event,ievt)
         for key in eventDfDict.keys():
             edm4hepTracksUtils.addDecodedCellId(eventDfDict[key])
+            if 'cellID.layer' in eventDfDict[key].columns:
+                eventDfDict[key] = eventDfDict[key][eventDfDict[key]['cellID.layer'] == 0] #only layer 0
 
         eventDfDict["tracklistDf"] = edm4hepTracksUtils.hitDftoTracklistDf(eventDfDict["vtxBarrelSimHitsDf"])
+        eventDfDict["tracklistDf2"] = edm4hepTracksUtils.hitDftoTracklistDf(eventDfDict["vtxBarrelSimHitsDf2"])
         eventDfDicts.append(eventDfDict)
 
     concatEventDfs = {key: pd.concat([eventDf[key] for eventDf in eventDfDicts], ignore_index=True) for key in eventDfDicts[0]}
@@ -84,7 +88,7 @@ def saveConcatEventDfs(file_path,concatEventDfs):
     # print(concatEventDfs)
     for key in concatEventDfs.keys():
         savePath = file_path+f".{key}.csv"
-        if key == "tracklistDf":
+        if key == "tracklistDf" or key == "tracklistDf2":
             concatEventDfs[key].to_csv(savePath,sep=" ",index=False,float_format=f"%.{float_precision}f");
         else:
             concatEventDfs[key].to_csv(savePath);

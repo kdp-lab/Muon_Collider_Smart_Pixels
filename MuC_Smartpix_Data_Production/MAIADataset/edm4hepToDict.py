@@ -4,7 +4,7 @@ Date: November 3, 2026
 Description: Utils library with Row builders for EDM4hep objects read with podio (one dict per object).
 
 Requires to be run inside the apptainer, e.g. 
-apptainer run /cvmfs/unpacked.cern.ch/ghcr.io/muoncollidersoft/mucoll-sim-ubuntu24\:v3.1-amd64
+apptainer run /cvmfs/unpacked.cern.ch/ghcr.io/muoncollidersoft/mucoll-sim-ubuntu24:v3.1-amd64
 source /opt/setup_mucoll.sh
 """
 import edm4hep
