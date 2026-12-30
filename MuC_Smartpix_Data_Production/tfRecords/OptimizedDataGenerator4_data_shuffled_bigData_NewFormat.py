@@ -59,6 +59,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             shuffle_data: bool = True,
             random_seed: int = 42,
             output3Category = False,#changes the signal/bib output of the test vectors to be a 3-dim vector for use with the ASIC model
+            eval_mode: bool = False, # joined signal files and no signal/BIB trimming
             ):
         super().__init__() 
         if tf_records_dir is None:
@@ -95,10 +96,11 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             if file_type not in ["csv", "parquet"]:
                 raise ValueError("file_type can only be \"csv\" or \"parquet\"!")
             self.file_type = file_type
+            suffix = "_joined" if eval_mode else "_*"
             self.recon_files_bib_mm = [
                 f for f in glob.glob(
                     # data_directory_path + "bib_mm_recon" + data_format + "_*." + file_type, 
-                    data_directory_path + "bib_mm_recon" + data_format + "." + file_type, 
+                    data_directory_path + "bib_mm_recon" + data_format + suffix + "." + file_type,
                     recursive=is_directory_recursive
                 ) if tag in f
             ]
@@ -110,7 +112,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             ]
             self.recon_files_sig = [
                 f for f in glob.glob(
-                    data_directory_path + "signal_recon" + data_format + "_joined." + file_type, 
+                    data_directory_path + "signal_recon" + data_format + "_*." + file_type, 
                     recursive=is_directory_recursive
                 ) if tag in f
             ]
@@ -199,7 +201,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             recon_df = pd.concat(all_recon_df)
             
             eventsToTrim = len(labels_df.query("signal == 0"))
-            #labels_df, recon_df, labelFileDF = trimEvents(labels_df, recon_df, labelFileDF,eventsToTrim)
+            labels_df, recon_df, labelFileDF = trimEvents(labels_df, recon_df, labelFileDF,eventsToTrim)
             
             # ylocal_df = pd.concat(all_ylocal_df)
             # eh_pairs = pd.concat(all_eh_pairs)

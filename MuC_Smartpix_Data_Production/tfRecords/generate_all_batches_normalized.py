@@ -17,7 +17,7 @@ Output directory naming: filtering_records{batch_size}_data_shuffled_{ts}_bigDat
 Usage
 -----
     cd .../MuC_Smartpix_Data_Production/tfRecords
-    python generate_all_batches_normalized.py
+    python generate_all_batches_normalized.py --dataset_path <dataset> [--eval]
 """
 
 import os
@@ -110,19 +110,20 @@ class OptimizedDataGeneratorNormalized(ODG.OptimizedDataGeneratorDataShuffledBig
 
 def create_normalized_tf_records(batch_size, is_single_timestamp,
                                  base_output_dir, data_directory_path,
-                                 random_seed=42):
-    """Generate one train+validation pair of normalized TFRecord directories."""
+                                 random_seed=42, eval_mode=False):
+    """Generate one train+validation pair of normalized TFRecord directories.
+    Eval turns off shuffling and looks for _joined files."""
 
     is_directory_recursive = False
     file_type      = "parquet"
     data_format    = "2D"
     normalization  = 1
-    file_fraction  = 1.0 # Ryan was 0.8
+    file_fraction  = 0.8
     to_standardize = False
     transpose      = None
     x_feature_description = "all"
     filteringBIB   = True
-    shuffle_data   = False #Ryan turning off
+    shuffle_data   = True
 
     if is_single_timestamp:
         input_shape     = (1, 13, 21)
@@ -162,27 +163,33 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
 
     tf_dir_train      = Path(records_dir, "tfrecords_train").resolve()
     tf_dir_validation = Path(records_dir, "tfrecords_validation").resolve()
-    os.makedirs(tf_dir_train,      exist_ok=True)
+    if not eval_mode:
+        os.makedirs(tf_dir_train,  exist_ok=True)
     os.makedirs(tf_dir_validation, exist_ok=True)
 
     # ---- file counts --------------------------------------------------------
     def count_files(pattern):
-        return len(glob.glob(
-            data_directory_path + pattern + data_format + "_joined." + file_type,
+        return len([f for f in glob.glob(
+            data_directory_path + pattern + data_format + "_*." + file_type,
             recursive=is_directory_recursive
         ))
 
-    total_mm  = count_files("bib_mm_recon")
-    total_mp  = count_files("bib_mp_recon")
-    total_sig = count_files("signal_recon")
+    val_counts = {}  # empty: the generator loads every matching file
+    if not eval_mode:
+        total_mm  = count_files("bib_mm_recon")
+        total_mp  = count_files("bib_mp_recon")
+        total_sig = count_files("signal_recon")
 
-    count_mm  = round(file_fraction * total_mm)
-    count_mp  = round(file_fraction * total_mp)
-    count_sig = round(file_fraction * total_sig)
+        count_mm  = round(file_fraction * total_mm)
+        count_mp  = round(file_fraction * total_mp)
+        count_sig = round(file_fraction * total_sig)
+        val_counts = dict(file_count_mm=total_mm - count_mm,
+                          file_count_mp=total_mp - count_mp,
+                          file_count_sig=total_sig - count_sig)
 
-    print(f"Files  mm : total={total_mm}  train={count_mm}  val={total_mm-count_mm}")
-    print(f"Files  mp : total={total_mp}  train={count_mp}  val={total_mp-count_mp}")
-    print(f"Files sig : total={total_sig}  train={count_sig}  val={total_sig-count_sig}")
+        print(f"Files  mm : total={total_mm}  train={count_mm}  val={total_mm-count_mm}")
+        print(f"Files  mp : total={total_mp}  train={count_mp}  val={total_mp-count_mp}")
+        print(f"Files sig : total={total_sig}  train={count_sig}  val={total_sig-count_sig}")
 
     # ---- training generator -------------------------------------------------
     print("\nCreating training generator...")
@@ -224,6 +231,7 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
         file_count_mp=total_mp - count_mp,
         file_count_sig=total_sig - count_sig,
         files_from_end=True,
+        eval_mode=eval_mode,
         input_shape=input_shape,
         transpose=transpose,
         time_stamps=time_stamps,

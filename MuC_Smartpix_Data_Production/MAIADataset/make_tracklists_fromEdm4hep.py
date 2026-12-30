@@ -139,18 +139,6 @@ def collectionDfFromTree(f: uproot.reading.ReadOnlyDirectory,collectionBranch = 
         eventMcDf=pd.DataFrame()
     return eventHitDf,eventMcDf
 
-# def collectionDfToFlatHits(eventsDf:pd.DataFrame):
-#     hitRows = []
-#     for ievent in eventsDf.index:#works for empty rows (e.g. neutrino gun, photon gun, etc.)
-#         row=eventsDf.loc[ievent]
-#         firstKey = row.keys()[0]
-#         for ihit in range(len(row[firstKey])):
-#             hitRow = {".".join(key.split(".")[1:]):row[key][ihit] for key in row.keys()}
-#             hitRow["ievent"] =ievent;
-#             hitRows.append(hitRow)
-#     hitDf = pd.DataFrame(hitRows)
-#     return hitRows,hitDf
-
 # rewritted by Claude following Ryan's instruction to remove loop over rows with concat.
 def collectionDfToFlatHits(eventsDf: pd.DataFrame):
     """
@@ -174,15 +162,6 @@ def collectionDfToFlatHits(eventsDf: pd.DataFrame):
     hitDf = pd.concat(perEventDfs, ignore_index=True)
     return None, hitDf
 
-# #rewritten by claude with explode
-# def collectionDfToFlatHits(eventsDf):
-#     df = eventsDf.copy()
-#     df.columns = [".".join(k.split(".")[1:]) for k in df.columns]   # strip collection prefix
-#     cols = list(df.columns)
-#     df = df[df[cols[0]].map(len) > 0]            # drop events with no hits
-#     df["ievent"] = df.index
-#     flat = df.explode(cols).reset_index(drop=True)
-#     return None,flat.infer_objects()
 def addMcToHitsPersonal(hitDf,eventMcDf):
     rows=[]
     for ihit,hitRow in hitDf.iterrows():
