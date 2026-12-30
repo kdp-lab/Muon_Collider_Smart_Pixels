@@ -78,8 +78,8 @@ def processFile(file_path):
             if 'cellID.layer' in eventDfDict[key].columns:
                 eventDfDict[key] = eventDfDict[key][eventDfDict[key]['cellID.layer'] == 0] #only layer 0
 
-        eventDfDict["tracklistDf"] = edm4hepTracksUtils.hitDftoTracklistDf(eventDfDict["vtxBarrelSimHitsDf"])
-        eventDfDict["tracklistDf2"] = edm4hepTracksUtils.hitDftoTracklistDf(eventDfDict["vtxBarrelSimHitsDf2"])
+        eventDfDict["tracklistDf"] = edm4hepTracksUtils.hitDftoTracklistDf(eventDfDict["vtxBarrelSimHitsDf"], flp=1)
+        eventDfDict["tracklistDf2"] = edm4hepTracksUtils.hitDftoTracklistDf(eventDfDict["vtxBarrelSimHitsDf2"], flp=1)
         eventDfDicts.append(eventDfDict)
 
     concatEventDfs = {key: pd.concat([eventDf[key] for eventDf in eventDfDicts], ignore_index=True) for key in eventDfDicts[0]}

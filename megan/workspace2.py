@@ -48,6 +48,7 @@ def populate_module(data_df, clusters, tracklist):
     pid_map = np.zeros((520,520), dtype = float)
     time_map = np.zeros((520,520), dtype = float)
     secondary_map = np.zeros((520,520), dtype = bool)
+    count_map = np.zeros((520,520), dtype = int)
 
     i=0
     for i in range(clusters.shape[0]):
@@ -81,16 +82,17 @@ def populate_module(data_df, clusters, tracklist):
                 print(f"Error processing cluster {i}: {e}")
                 print(x_l[i], y_l[i], cx_min, cy_min, cx_max, cy_max, wx_min, wy_min, wx_max, wy_max)
                 raise e
+            count_map[cx_min:cx_max, cy_min:cy_max] += cluster_map
             if not tracklist.iloc[i]['overlay']:
                 signal_map[cx_min:cx_max, cy_min:cy_max] |= cluster_map
 
-            pid_map[cx_min:cx_max, cy_min:cy_max] = tracklist.iloc[i]['MCParticles.PDG'] * cluster_map
+            pid_map[cx_min:cx_max, cy_min:cy_max][cluster_map] = tracklist.iloc[i]['MCParticles.PDG']
             # time_map[cx_min:cx_max, cy_min:cy_max] = tracklist.iloc[i]['time'] * cluster_map
-            time_map[cx_min:cx_max, cy_min:cy_max] = data_df.iloc[i]['adjusted_hit_time'] * cluster_map * 1e3 # to ps
+            time_map[cx_min:cx_max, cy_min:cy_max][cluster_map] = data_df.iloc[i]['adjusted_hit_time'] * 1e3 # to ps
             if tracklist.iloc[i]['secondary']:
                 secondary_map[cx_min:cx_max, cy_min:cy_max] |= cluster_map
             
-    return mod_array, signal_map, pid_map, time_map, secondary_map
+    return mod_array, signal_map, pid_map, time_map, secondary_map, count_map
 
 def plotMap(map_array, show, outpath, label, discrete=False, value_labels=None,
             xlabel='x-local [mm]', ylabel='y-local [mm]', extent=(0, 13, 0, 13), title=None, **imshow_kwargs):
@@ -261,7 +263,7 @@ def main():
                                                 ('_xcut', mod_mask & rect_mask, 'Rectangular Shape Cuts')]:
                             if not sel.any():
                                 continue
-                            pixel_arr, signal_map, pid_map, time_map, secondary_map = populate_module(truth_small[sel], clusters[sel], tracklist[sel])
+                            pixel_arr, signal_map, pid_map, time_map, secondary_map, count_map = populate_module(truth_small[sel], clusters[sel], tracklist[sel])
                             base = f"{target_dir}/event_{event}_module_{module}_sensor_{sensor}_half_{sensor_half}{tag}"
                             # thresholds: which pixels are shown
                             selections = [('', pixel_arr > 0), ('_600e', pixel_arr >= 600)]
@@ -283,6 +285,8 @@ def main():
                             plotMap(secondary_map, show, f"{base}_secondary.png",
                                     label='Secondary', discrete=True, title=title,
                                     value_labels={False: 'Primary', True: 'Secondary'})
+                            plotMap(count_map, show, f"{base}_count.png",
+                                    label='Hits per pixel', discrete=True, title=title)
 
     print(f"Usages per event: {usages}")
     print(f"min usages: {usages.min()}, max usages: {usages.max()}")
