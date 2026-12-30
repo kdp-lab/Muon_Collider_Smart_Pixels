@@ -40,8 +40,25 @@ daniel/__pycache__/ASICModel.cpython-310.pyc
 daniel/augRecords
 daniel/distillRuns
 
+digi_output_*.edm4hep.root
+digi_output_mu2.edm4hep.txt
+# digi_output*.edm4hep.root
+# digi_output*.edm4hep.txt
+digi_output_*.edm4hep.root.v*.csv
+digi_output_mu2.edm4hep.root.vtxPixelsDf.parquet
+digi_output_mu2.edm4hep.root.*.parquet
+digi_output_*.edm4hep.root.vtxPixelsDfLinked.parquet
+digi_output_*.edm4hep.root.vtxPixelsDf.parquet
+digi_output_*.edm4hep.root.vtxPixelsToClustersDf.parquet
+digi_output_*.edm4hep.root.vtxClustersDf.parquet
+
+digi_output_nu1_fullTime.edm4hep.root.vtxBarrelSimHitsDf2.parquet
 
 *.pkl
+
+# Private MAIA inputs and generated visualization tables
+local_only/
+
 __pycache__
 *__pycache__*
 
