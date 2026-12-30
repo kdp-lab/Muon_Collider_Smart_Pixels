@@ -10,9 +10,13 @@ import keras_tuner as kt
 from sklearn.metrics import roc_curve, auc
 from pathlib import Path
 import os
+import keras
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib
+matplotlib.use('Agg')
 import sys
+from qkeras import QDense, QActivation, quantized_bits, quantized_relu
 # sys.path.append("/local/d1/smartpixML/filtering_models/shuffling_data/") #TODO use the ODG from here
 sys.path.append("../MuC_Smartpix_Data_Production/tfRecords")
 import OptimizedDataGenerator4_data_shuffled_bigData_NewFormat as ODG2
@@ -21,6 +25,7 @@ from datetime import datetime
 sys.path.append("../daniel")
 # import dataRateUtils #Have to do in function to avoid circular imports
 
+@keras.utils.register_keras_serializable(package='Custom', name='WarmupThenDecay')
 class WarmupThenDecay(tf.keras.optimizers.schedules.LearningRateSchedule):
     """
     Two-phase schedule for quantized models:
@@ -189,9 +194,19 @@ class SmartPixModel(ABC):
         # Do we want to specify model, modelType, bitSize, etc.
         # Decide here if we want to load a pre-trained model or create a new one from scratch
         self.tfRecordFolder = tfRecordFolder
-        self.modelName = "Base Model" # for other models, e.g., Model 1, Model 2, etc.
+        self.modelName = "Base_Model" # for other models, e.g., Model 1, Model 2, etc.
         self.models = {"Unquantized": None, "Quantized": None} # Maybe have a dictionary to store different versions of the model
         self.hyperparameterModel = None
+        self.bit_configs = bit_configs
+        for total_bits, int_bits in self.bit_configs:
+            config_name = f"quantized_{total_bits}w{int_bits}i"
+            self.models[config_name] = None
+
+        print(loadModel, modelPath)
+        if loadModel:
+            if modelPath is None:
+                raise ValueError("modelPath must be provided when loadModel is True.")
+            self.loadModel(modelPath)
 
         # Learning rate parameters
         self.initial_lr = initial_lr
@@ -279,7 +294,9 @@ class SmartPixModel(ABC):
     config_name = f"quantized_{total_bits}w{int_bits}i"
     """
     def loadModel(self, file_path: str,config_name = "Unquantized"):
-        self.models[config_name]=tf.keras.models.load_model(file_path, compile=False)
+        print(f"Loading model from: {file_path}")
+        custom_objects = {"QDense": QDense, "QActivation": QActivation, "quantized_bits": quantized_bits, "quantized_relu": quantized_relu, 'WarmupThenDecay': WarmupThenDecay}
+        self.models[config_name]=tf.keras.models.load_model(file_path, compile=True, custom_objects=custom_objects)
 
     """
     config_name = Unquantized or 
@@ -641,6 +658,14 @@ class SmartPixModel(ABC):
 
         #update July 23, 2026, hopefully doesn't break anything
         filterTime = filterTime or getattr(self,"filteredTime",False)
+        if "index_in_tracklist" not in self.x_feature_description:
+            self.x_feature_description = self.x_feature_description + ["index_in_tracklist"]
+        self.loadTfRecords()
+        if test_generator:
+            raise ValueError("Not supported to do time filtering with inputted odg validation generator")
+        import tfLoaderUtils
+        xTest, _ = tfLoaderUtils.odgToVect(self.validation_generator)
+        tlIndex = xTest["index_in_tracklist"]
         if filterTime:
             print(f"filtering based on time to {timeStart} ns to {timeEnd} ns")
             self.filteredTime = filterTime;# same as setting it to True
@@ -691,23 +716,27 @@ class SmartPixModel(ABC):
                     print("looks like all predictions are one of 2 things")
                     threshVal = [threshVal[1]]
             print(f"Data rate at fpr {fpr_val} and threshold {threshVal}")
-            if verboseDataRate:
-                numBackPixesPostFilter[idx],numBackPixesTotal[idx],numBackPixesRejRatio[idx] = dataRateUtils.genNpixAndGetDataRate(self,predictions.ravel(),cut=threshVal)
-            else:
-                numBackPixesPostFilter[idx],numBackPixesTotal[idx],numBackPixesRejRatio[idx] = dataRateUtils.genNpixAndGetDataRate(self,predictions.ravel(),cut=threshVal,doPrintExtra = False, doPrintData=False, doPlot = False)
+            # if verboseDataRate:
+            #     numBackPixesPostFilter[idx],numBackPixesTotal[idx],numBackPixesRejRatio[idx] = dataRateUtils.genNpixAndGetDataRate(self,predictions.ravel(),cut=threshVal)
+            # else:
+            #     numBackPixesPostFilter[idx],numBackPixesTotal[idx],numBackPixesRejRatio[idx] = dataRateUtils.genNpixAndGetDat
+             #   aRate(self,predictions.ravel(),cut=threshVal,doPrintExtra = False, doPrintData=False, doPlot = False)
 
         # Store results
         self.evaluation_results = {
             'test_loss': float(test_loss),
             'test_accuracy': float(test_accuracy),
             'roc_auc': float(roc_auc),
-            'fpr': fpr.tolist(),
-            'tpr': tpr.tolist(),
-            'thresholds': thresholds.tolist(),
+            'fpr': np.array(fpr),
+            'tpr': np.array(tpr),
+            'thresholds': np.array(thresholds),
+            'predictions': np.array(predictions),
+            'true_labels': np.array(true_labels),
             **bkg_rejection_metrics,  # Add background rejection metrics
             'numBackPixesPostFilter': numBackPixesPostFilter,
             'numBackPixesTotal': numBackPixesTotal,
             'numBackPixesRejRatio': numBackPixesRejRatio,
+            'index_in_tracklist': tlIndex
         }
         
         print(f"✓ {self.modelName} evaluation completed!")
@@ -747,7 +776,7 @@ class SmartPixModel(ABC):
         
         # Create output directory with timestamp
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_dir = f"{self.modelName}_results_{timestamp}"
+        output_dir = f"results/{self.modelName}_results_{timestamp}"
         os.makedirs(output_dir, exist_ok=True)
         print(f"All results will be saved to: {output_dir}/")
         
@@ -844,6 +873,7 @@ class SmartPixModel(ABC):
             print(f"3f. Saving {weight_bits}-bit quantized model...")
             model_save_path = os.path.join(models_dir, f"{self.modelName}_quantized_{weight_bits}bit.h5")
             self.saveModel(file_path = model_save_path, config_name = config_name)
+                           #save_format='h5')
             # quantized_model.save(model_save_path)
             print(f"{weight_bits}-bit model saved to: {model_save_path}")
             
@@ -913,4 +943,34 @@ class SmartPixModel(ABC):
         print(f"  - Plots: {plots_dir}/")
         print(f"  - Results CSV: {results_file}")
         
-        return results
+        return results, output_dir
+    
+    def runEval(self, evalAll = True):
+        """
+        Run only the evaluation step for the trained {self.modelName}.
+        Assumes the model has already been built and trained.
+
+        evalAll: If True, evaluate both quantized and non-quantized models.
+        Default loadModel behavior populates "Unquantized" regardless of
+        quantization. Use this when checking one model at a time.
+        """
+        print(f"=== Running {self.modelName} Evaluation Only ===")
+        
+        # Evaluate non-quantized model
+        print("\n1. Evaluating Non-quantized Model...")
+        eval_results = self.evaluate(config_name="Unquantized")
+        print(f"Non-quantized results: Acc={eval_results['test_accuracy']:.4f}, AUC={eval_results['roc_auc']:.4f}")
+        
+        # Evaluate quantized models
+        if not evalAll:
+            print(f"\n=== {self.modelName} Evaluation Completed! ===")
+            return eval_results
+        
+        for weight_bits, int_bits in self.bit_configs:
+            print(f"\n2. Evaluating {weight_bits}-bit Quantized Model...")
+            config_name = f"quantized_{weight_bits}w{int_bits}i"
+            evaluation_results = self.evaluate(config_name=config_name)
+            print(f'{weight_bits}-bit results: Acc={evaluation_results["test_accuracy"]:.4f}, AUC={evaluation_results["roc_auc"]:.4f}')
+        
+        print(f"\n=== {self.modelName} Evaluation Completed! ===")
+        return

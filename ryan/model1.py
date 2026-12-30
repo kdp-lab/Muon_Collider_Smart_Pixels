@@ -7,6 +7,7 @@ from tensorflow.keras.optimizers import Adam
 from tensorflow.keras.optimizers.schedules import PolynomialDecay, ExponentialDecay, CosineDecay
 from tensorflow.keras.callbacks import EarlyStopping, ModelCheckpoint
 import keras_tuner as kt
+from qkeras import QDense, QActivation, quantized_bits, quantized_relu
 from sklearn.metrics import roc_curve, auc
 from pathlib import Path
 import os
@@ -110,21 +111,28 @@ class Model1(SmartPixModel):
             initial_lr: float = 1e-3,
             end_lr: float = 1e-4,
             power: int = 2,
-            bit_configs = [(8, 0)] # Test 16, 8, 6, 4, 3, and 2-bit quantization
+            bit_configs = [(16, 0), (8, 0), (6, 0), (4, 0), (3, 0), (2, 0)],  # Test 16, 8, 6, 4, 3, and 2-bit quantization
+            n_layers: int = 4,
+            width: int = 16
             ): 
-        self.tfRecordFolder = tfRecordFolder
-        self.modelName = "Model1" # for other models, e.g., Model 1, Model 2, etc.
         # self.model = None
+
+        # Handle initialization that's common to all SmartPixModels, including loading models.
+        super().__init__(tfRecordFolder=tfRecordFolder, 
+            nBits=nBits, 
+            loadModel=loadModel, 
+            modelPath=modelPath,
+            initial_lr=initial_lr,
+            end_lr=end_lr,
+            power=power,
+            bit_configs=bit_configs
+        )
+        self.modelName = "Model1" # for other models, e.g., Model 1, Model 2, etc.
         self.histories = {}
-        self.models = {"Unquantized": None}
-        self.bit_configs = bit_configs
-        for total_bits, int_bits in self.bit_configs:
-            config_name = f"quantized_{total_bits}w{int_bits}i"
-            self.models[config_name] = None
-        # self.quantized_model = None
-        self.hyperparameterModel = None
         self.training_generator = None
         self.validation_generator = None
+        self.n_layers = n_layers
+        self.width = width
         self.x_feature_description: list = ['z_global','x_size', 'y_size', 'y_local', 'nModule', 'x_local']
         # Learning rate parameters
         self.initial_lr = initial_lr
@@ -153,9 +161,10 @@ class Model1(SmartPixModel):
 
         ## here i will add the layers 
 
-        stack1 = tf.keras.layers.Dense(2,activation='relu')(inputs)
-        stack2 = tf.keras.layers.Dense(2,activation='relu')(stack1)
-        output = tf.keras.layers.Dense(1,activation='sigmoid')(stack2)
+        layer = tf.keras.layers.Dense(self.width, activation='relu')(inputs)
+        for _ in range(self.n_layers - 1):
+            layer = tf.keras.layers.Dense(self.width, activation='relu')(layer)
+        output = tf.keras.layers.Dense(1, activation='sigmoid')(layer)
 
         self.models["Unquantized"] = tf.keras.Model(inputs=inputList, outputs=output)
 
@@ -497,7 +506,6 @@ class Model1(SmartPixModel):
     def makeQuantizedModel(self):
         for total_bits, int_bits in self.bit_configs:
             config_name = f"quantized_{total_bits}w{int_bits}i"
-        
         
             print(f"Building {config_name} model...")
             self.makeQuantizedModel_withBits(total_bits=total_bits,int_bits=int_bits)
@@ -1101,87 +1109,26 @@ class Model1(SmartPixModel):
         input3 = tf.keras.layers.Input(shape=(1,), name="y_size")
         input4 = tf.keras.layers.Input(shape=(1,), name="y_local")
         x = tf.keras.layers.Concatenate()([input1, input2, input3, input4])
-
-        ## I want to try this with 1 int bit and 7 fractional
-        ## I want to try this with 0 int bit and 7 fractional
         
-        # layer 1
-        x = QDense(
-            17,
-            kernel_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            bias_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            #kernel_regularizer=tf.keras.regularizers.L1L2(0.0001),
-            ## adds sum of the activations squared to the loss function 
-            #activity_regularizer=tf.keras.regularizers.L2(0.0001),
-        )(x)
-        x = QActivation(
-            activation=quantized_relu(total_bits, int_bits),
-            name="q_relu1"
-        )(x)
-
-        # layer 2 (example—you can tweak per‐layer bits)
-        x = QDense(
-            20,
-            kernel_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            bias_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            #kernel_regularizer=tf.keras.regularizers.L1L2(0.0001),
-            ## adds sum of the activations squared to the loss function 
-            #activity_regularizer=tf.keras.regularizers.L2(0.0001),
-        )(x)
-        x = QActivation(
-            activation=quantized_relu(total_bits, int_bits),
-            name="q_relu2"
-        )(x)
-
-        # layer 3
-        x = QDense(
-            9,
-            kernel_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            bias_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            #kernel_regularizer=tf.keras.regularizers.L1L2(0.0001),
-            ## adds sum of the activations squared to the loss function 
-            #activity_regularizer=tf.keras.regularizers.L2(0.0001),
-        )(x)
-        x = QActivation(
-            activation=quantized_relu(total_bits, int_bits),
-            name="q_relu3"
-        )(x)
-
-        # layer 4
-        x = QDense(
-            16,
-            kernel_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            bias_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            #kernel_regularizer=tf.keras.regularizers.L1L2(0.0001),
-            ## adds sum of the activations squared to the loss function 
-            #activity_regularizer=tf.keras.regularizers.L2(0.0001),
-        )(x)
-        x = QActivation(
-            activation=quantized_relu(total_bits, int_bits),
-            name="q_relu4"
-        )(x)
-
-        # layer 5
-        x = QDense(
-            8,
-            kernel_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            bias_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            #kernel_regularizer=tf.keras.regularizers.L1L2(0.0001),
-            ## adds sum of the activations squared to the loss function 
-            #activity_regularizer=tf.keras.regularizers.L2(0.0001),
-        )(x)
-        x = QActivation(
-            activation=quantized_relu(total_bits, int_bits),
-            name="q_relu5"
-        )(x)
+        for i in range(self.n_layers):
+            # hidden layers
+            x = QDense(
+                self.width,
+                kernel_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
+                bias_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
+            )(x)
+            x = QActivation(
+                activation=quantized_relu(total_bits, int_bits),
+                name=f"q_relu_layer{i+1}"
+            )(x)
 
         # output
         x = QDense(
             1,
             kernel_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
             bias_quantizer=quantized_bits(total_bits, int_bits, alpha=1),
-            #kernel_regularizer=tf.keras.regularizers.L2(0.0001),
         )(x)
+        
         out = QActivation("smooth_sigmoid")(x)
         config_name = f"quantized_{total_bits}w{int_bits}i"
         self.models[config_name] = tf.keras.Model(inputs=[input1, input2, input3, input4], outputs=out)

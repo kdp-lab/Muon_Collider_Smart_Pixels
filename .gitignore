@@ -28,6 +28,7 @@ env
 MuC_Smartpix_ML/Model1_results*
 MuC_Smartpix_ML/Model2_results*
 MuC_Smartpix_ML/Model3_results*
+MuC_Smartpix_ML/results*
 MuC_Smartpix_ML/Model ASIC_results*
 MuC_Smartpix_ML/Model ASIC_*
 
