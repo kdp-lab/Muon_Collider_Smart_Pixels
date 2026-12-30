@@ -47,6 +47,11 @@ digi_output_*.edm4hep.root.v*.csv
 digi_output_mu2.edm4hep.root.vtxPixelsDf.parquet
 digi_output_mu2.edm4hep.root.*.parquet
 digi_output_*.edm4hep.root.vtxPixelsDfLinked.parquet
+digi_output_*.edm4hep.root.vtxPixelsDf.parquet
+digi_output_*.edm4hep.root.vtxPixelsToClustersDf.parquet
+digi_output_*.edm4hep.root.vtxClustersDf.parquet
+
+digi_output_nu1_fullTime.edm4hep.root.vtxBarrelSimHitsDf2.parquet
 
 *.pkl
 

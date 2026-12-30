@@ -144,6 +144,23 @@ def plotScatter(x, y, groups, outpath, label, xlabel, ylabel):
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
 
+    plt.tight_layout()
+    plt.savefig(outpath)
+    plt.close()
+
+
+def plotScatter(x, y, groups, outpath, label, xlabel, ylabel):
+    """Scatter y vs x with one color per distinct value of groups (legend titled label)."""
+    fig, ax = plt.subplots(figsize=(7,5),dpi=200)
+
+    cmap = plt.get_cmap('tab10')
+    for i, g in enumerate(np.unique(groups)):
+        ax.scatter(x[groups == g], y[groups == g], s=2, color=cmap(i % 10), label=g)
+    ax.legend(title=label, markerscale=4, loc='upper left', bbox_to_anchor=(1.02, 1), borderaxespad=0)
+
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+
     plt.tight_layout(pad=3.5)
     plt.savefig(outpath)
     plt.savefig(outpath.replace('.png', '.pdf'))
