@@ -106,7 +106,7 @@ def simHitRowWithMc(h, ievt):
         row.update({f"MCParticles.{k}": v for k, v in mc.items() if k != "ievent"})
         row["MCParticles.set"] = True
     else:
-        row.update({"MCParticles.PDG":0,"MCParticles.index":-1,"MCParticles.collectionID":-1,"MCParticles.set":False})
+        row.update({"MCParticles.PDG":None,"MCParticles.index":-1,"MCParticles.collectionID":-1,"MCParticles.set":False})
         # raise ValueError("Can't use this function if the mc particle is unset")
     return row
 
