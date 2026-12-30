@@ -9,8 +9,28 @@ import matplotlib as mpl
 mpl.use('Agg')
 import matplotlib.pyplot as plt
 import mpl_toolkits.axisartist.floating_axes as floating_axes
-
+import cmocean as cmc
 # from coordinateValidation_Utils import *
+
+# ((`z-global`<=-52.0624973 and `z-global`>=-65.074997 and xSize>=3.0 and xSize<=5.5) or (`z-global`<=-39.0499976 and `z-global`>=-52.0624973 and xSize>=2.0 and xSize<=5.5) or (`z-global`<=-26.03749789999999 and `z-global`>=-39.0499976 and xSize>=2.0 and xSize<=4.5) or (`z-global`<=-13.024998199999992 and `z-global`>=-26.03749789999999 and xSize>=1.0 and xSize<=3.5) or (`z-global`<=-0.012498499999992418 and `z-global`>=-13.024998199999992 and xSize>=1.0 and xSize<=3.5) or (`z-global`<=13.000001200000014 and `z-global`>=-0.012498499999992418 and xSize>=1.0 and xSize<=3.5) or (`z-global`<=26.012500900000006 and `z-global`>=13.000001200000014 and xSize>=1.0 and xSize<=3.5) or (`z-global`<=39.02500060000001 and `z-global`>=26.012500900000006 and xSize>=2.0 and xSize<=4.5) or (`z-global`<=52.03750030000002 and `z-global`>=39.02500060000001 and xSize>=2.0 and xSize<=5.5) or (`z-global`<=65.05 and `z-global`>=52.03750030000002 and xSize>=3.0 and xSize<=5.5)) and (nPix < 10)
+def xcut(clusters, truth_small):
+    # hit = data_df.to_numpy().reshape(-1, 13, 21) != 0  # [cluster, y, x]
+    hit = clusters != 0
+    nPix = hit.sum(axis=(1, 2))
+    xSize = hit.any(axis=2).sum(axis=1)
+
+    z = truth_small['z-global'].to_numpy()
+    edges = [-52.062, -39.050, -26.0375, -13.0250, -0.0125, 13.000, 26.0125, 39.025, 52.0375]
+    lo = np.array([3.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 3.0])
+    hi = np.array([5.5, 5.5, 4.5, 3.5, 3.5, 3.5, 3.5, 4.5, 5.5, 5.5])
+    i = np.digitize(z, edges)
+    print(i)
+    print(lo[i])
+    print(hi[i])
+    print(xSize)
+    print(nPix)
+    return (xSize >= lo[i]) & (xSize <= hi[i]) & (nPix < 10)
+
 
 def populate_module(data_df, clusters, tracklist):
 
@@ -18,14 +38,14 @@ def populate_module(data_df, clusters, tracklist):
     x_l = x_l.to_numpy()
     x_l = x_l.astype(int)
 
-    y_l = ((data_df['y-local'])+4.475)*40 # changes range from 0 to 13 and convert to px
+    y_l = ((data_df['y-local'])+8.525)*40 # changes range from 0 to 13 and convert to px
     y_l = y_l.to_numpy()
     y_l = y_l.astype(int)
 
     mod_array = np.zeros((520,520))
 
     signal_map = np.zeros((520,520), dtype = bool)
-    pid_map = np.zeros((520,520), dtype = int)
+    pid_map = np.zeros((520,520), dtype = float)
     time_map = np.zeros((520,520), dtype = float)
     secondary_map = np.zeros((520,520), dtype = bool)
 
@@ -73,7 +93,7 @@ def populate_module(data_df, clusters, tracklist):
     return mod_array, signal_map, pid_map, time_map, secondary_map
 
 def plotMap(map_array, show, outpath, label, discrete=False, value_labels=None,
-            xlabel='x-local [mm]', ylabel='y-local [mm]', extent=(0, 13, 0, 13), **imshow_kwargs):
+            xlabel='x-local [mm]', ylabel='y-local [mm]', extent=(0, 13, 0, 13), title=None, **imshow_kwargs):
     """Plot a 2D per-pixel map indexed [x, y]. Only pixels where `show` is True are drawn.
 
     label:         colorbar label (continuous) or legend title (discrete).
@@ -82,6 +102,7 @@ def plotMap(map_array, show, outpath, label, discrete=False, value_labels=None,
     imshow_kwargs: passed to imshow for continuous maps (e.g. cmap, norm, vmin, vmax).
     """
     fig, ax = plt.figure(figsize=(7,5),dpi=200), plt.gca()
+    occ_label = f"Occupancy: {np.sum(show)/np.prod(show.shape):.2%}"
 
     # map_array is indexed [x, y]; imshow puts the first index on the vertical axis, so transpose.
     imshow_kw = dict(interpolation='nearest', origin='lower', extent=extent)
@@ -93,16 +114,21 @@ def plotMap(map_array, show, outpath, label, discrete=False, value_labels=None,
         ax.imshow(np.ma.masked_where(~show, index_map).T, cmap=cmap, vmin=-0.5, vmax=9.5, **imshow_kw)
         handles = [plt.Rectangle((0, 0), 1, 1, color=cmap(i % 10), label=(value_labels or {}).get(v, v))
                    for i, v in enumerate(values)]
-        ax.legend(handles=handles, title=label, loc='upper left', bbox_to_anchor=(1.02, 1), borderaxespad=0)
+        handles.append(plt.Line2D([], [], linestyle='none', label=occ_label))
+        ax.legend(handles=handles, loc='upper left', bbox_to_anchor=(1.02, 1), borderaxespad=0)
     else:
         im = ax.imshow(np.ma.masked_where(~show, map_array).T, **imshow_kw, **imshow_kwargs)
         fig.colorbar(im, ax=ax, label=label)
+        ax.legend(handles=[plt.Line2D([], [], linestyle='none', label=occ_label)], loc='upper right', handlelength=0, handletextpad=0)
 
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
+    if title:
+        ax.set_title(title)
 
     plt.tight_layout()
     plt.savefig(outpath)
+    plt.savefig(outpath.replace('.png', '.pdf'))
     plt.close()
 
 
@@ -120,12 +146,13 @@ def plotScatter(x, y, groups, outpath, label, xlabel, ylabel):
 
     plt.tight_layout(pad=3.5)
     plt.savefig(outpath)
+    plt.savefig(outpath.replace('.png', '.pdf'))
     plt.close()
 
 
 def main():
 
-    datadir = '/home/ryanroberts/smartpix/MCSP2/Data_Files/Data_Set_20261210_235959_fullTime/'
+    datadir = '/home/ryanroberts/smartpix/MCSP2/Data_Files/Data_Set_20261229_230931_fullTime/'
 
     plt.tight_layout()
     # flp = 0
@@ -135,6 +162,13 @@ def main():
     truth_small = pd.read_parquet(f"{datadir}/Parquet_Files/signal_labels_joined.parquet")
     recon_small = pd.read_parquet(f"{datadir}/Parquet_Files/signal_recon2D_joined.parquet")
     tracklist = pd.read_csv(f"{datadir}/Track_Lists/digi_output_mugun_v32_real_nowindow.edm4hep.root.overlay.simhits.csv")
+    nnlist = pd.read_parquet("/home/ryanroberts/smartpix/Muon_Collider_Smart_Pixels/MuC_Smartpix_ML/results/Model2.5_087_training/eval_quantized_10bit.parquet")
+
+    nnlist = nnlist.set_index('index_in_tracklist', drop=False)
+
+    tracklist['nn'] = nnlist['predictions']
+
+    nncut = 0.3125 # See mucoll_v1_087_eval.log
 
     # Parse quality (needed when using uproot conversion)
     # Magic numbers from here: https://github.com/key4hep/EDM4hep/blob/main/edm4hep.yaml#L340
@@ -149,16 +183,14 @@ def main():
     print(f"# of sim hits before pixelav: {len(tracklist)}")
 
     print(f"Dropped sim hits:")
-    print(tracklist.iloc[~tracklist.index.isin(truth_small['index_in_tracklist'])])
+    # print(tracklist.iloc[~tracklist.index.isin(truth_small['index_in_tracklist'])])
     dropped_cota = tracklist.iloc[~tracklist.index.isin(truth_small['index_in_tracklist'])]['cota']
     dropped_cotb = tracklist.iloc[~tracklist.index.isin(truth_small['index_in_tracklist'])]['cotb']
     print(sum(abs(dropped_cota) < 10))
     print(sum((abs(dropped_cotb) < 10) & (abs(dropped_cota) < 10)))
 
-
     tracklist = tracklist.iloc[truth_small['index_in_tracklist']].reset_index(drop=True)
-    l0mask = (tracklist['cellID.layer'] == 0) & (truth_small['ievent'] == 0)
-    print(l0mask)
+    l0mask = (tracklist['cellID.layer'] == 0)
 
     truth_small = truth_small[l0mask]
     clusters = clusters[l0mask]
@@ -175,13 +207,21 @@ def main():
     print(tracklist[['cellID.system', 'cellID.side', 'cellID.layer', 'cellID.module', 'cellID.sensor']].value_counts())
     print(truth_small[['adjusted_hit_time', 'adjusted_hit_time_30ps_gaussian']])
 
-    print(min(truth_small['y-local']))
-    print(max(truth_small['y-local']))
+    print(tracklist[~tracklist['overlay']][['nn','overlay','secondary']])
 
-    print(min(tracklist['ylocal']))
-    print(max(tracklist['ylocal']))
+    # print(min(truth_small['y-local']))
+    # print(max(truth_small['y-local']))
 
-    os.makedirs(f"{datadir}/plots", exist_ok=True)
+    # print(min(tracklist['ylocal']))
+    # print(max(tracklist['ylocal']))
+
+    target_dir = f"{datadir}/plots"
+    restrict = True
+    if restrict:
+        target_dir = f"{datadir}/plots/restricted"
+    else:
+        target_dir = f"{datadir}/plots/full"
+    os.makedirs(target_dir, exist_ok=True)
     for module in tracklist['cellID.module'].unique():
         hits = tracklist[tracklist['cellID.module'] == module]
         half_module = pd.Series(None, index=hits.index, dtype=object)
@@ -190,34 +230,39 @@ def main():
                 half_mask = (hits['cellID.sensor'] == sensor) & ( (hits['position.z'] > 13 * (2 * sensor - 4)) == sensor_half )
                 half_module[half_mask] = f"sensor {sensor} half {sensor_half}"
         selected = half_module.notna()
-        plotScatter(hits['position.z'][selected], hits['phi'][selected], half_module[selected], f"{datadir}/plots/module_{module}_z_phi.png",
+        plotScatter(hits['position.z'][selected], hits['phi'][selected], half_module[selected], f"{target_dir}/module_{module}_z_phi.png",
                     label='Half module', xlabel='z [mm]', ylabel='phi [rad]')
 
     usages = np.zeros_like(tracklist['ievent'])
 
     skip_plotting = False
-    restrict = True
-    restrict_list = [(0, 3, 3, 1)]  # (event, module, sensor, half)
+    restrict_list = [(0, 3, 3, 1), (1, 4, 3, 0), (2,12,1,0), (3,3,1,1)]  # (event, module, sensor, half)
     time_mask = (truth_small['adjusted_hit_time'] >= -0.090) & (truth_small['adjusted_hit_time'] <= 0.150)
+    nn_mask = (tracklist['nn'] > nncut)
+    rect_mask = xcut(clusters, truth_small)
 
     for event in tracklist['ievent'].unique():
         for module in tracklist['cellID.module'].unique():
             for sensor in tracklist['cellID.sensor'].unique():
                 for sensor_half in (0,1):
-
+                    if restrict and (event, module, sensor, sensor_half) not in restrict_list:
+                        continue
                     # Sensor 0 starts at the most negative z. Sensor 2 bridges from negative to positive. Each MAIA geo 'sensor' is two 13mm modules long.
                     mod_mask = (tracklist['cellID.module'] == module) & (tracklist['cellID.sensor'] == sensor) & (tracklist['ievent'] == event) & ( (tracklist['position.z'] > 13 * (2 * sensor - 4)) == sensor_half )
                     if mod_mask.any():
                         usages[mod_mask] += 1
                         print(f"Event: {event}, Module: {module}, Sensor: {sensor}")
                         print(sum(mod_mask))
-                        if skip_plotting or (restrict and (event, module, sensor, sensor_half) not in restrict_list):
+                        if skip_plotting:
                             continue
-                        for tag, sel in [('', mod_mask), ('_tcut', mod_mask & time_mask)]:
+                        for tag, sel, title in [('', mod_mask, None),
+                                                ('_tcut', mod_mask & time_mask, '[-90, 150] ps Cut'),
+                                                ('_nncut', mod_mask & nn_mask, 'NN Cut'),
+                                                ('_xcut', mod_mask & rect_mask, 'Rectangular Shape Cuts')]:
                             if not sel.any():
                                 continue
                             pixel_arr, signal_map, pid_map, time_map, secondary_map = populate_module(truth_small[sel], clusters[sel], tracklist[sel])
-                            base = f"{datadir}/plots/event_{event}_module_{module}_sensor_{sensor}_half_{sensor_half}{tag}"
+                            base = f"{target_dir}/event_{event}_module_{module}_sensor_{sensor}_half_{sensor_half}{tag}"
                             # thresholds: which pixels are shown
                             selections = [('', pixel_arr > 0), ('_600e', pixel_arr >= 600)]
                             print(f'Occupancy with thresholds{tag}:')
@@ -225,18 +270,18 @@ def main():
                                 print(f'  {suffix}: {np.sum(show)/np.prod(show.shape)}')
                             for suffix, show in selections:
                                 plotMap(pixel_arr, show, f"{base}_charge{suffix}.png",
-                                        label='Number of e-h pairs', cmap='magma_r', norm='log', vmin=max([0.8]))#, np.min(pixel_arr[show])*0.8))
+                                        label='Number of e-h pairs', title=title, cmap='magma_r', norm='log', vmin=max([0.8]))#, np.min(pixel_arr[show])*0.8))
 
                             show = pixel_arr != 0
                             plotMap(signal_map, show, f"{base}_signal.png",
-                                    label='Signal', discrete=True,
+                                    label='Signal', discrete=True, title=title,
                                     value_labels={False: 'BIB', True: 'Signal'})
                             plotMap(pid_map, show, f"{base}_pid.png",
-                                    label='PDG code', discrete=True)
+                                    label='PDG code', discrete=True, title=title)
                             plotMap(time_map, show, f"{base}_time.png",
-                                    label='Time Relative to Prompt Signal [ps]', cmap='viridis', vmin=-500, vmax=1000)
+                                    label='Time Relative to Prompt Signal [ps]', title=title, cmap='viridis', vmin=-500, vmax=500)
                             plotMap(secondary_map, show, f"{base}_secondary.png",
-                                    label='Secondary', discrete=True,
+                                    label='Secondary', discrete=True, title=title,
                                     value_labels={False: 'Primary', True: 'Secondary'})
 
     print(f"Usages per event: {usages}")
@@ -244,17 +289,6 @@ def main():
     mask = usages == 0
     pd.set_option('display.max_rows', None)
     pd.set_option('display.max_columns', None)
-    print(f"Events with zero usage: \n{tracklist[mask][['ievent', 'position.x', 'position.y', 'position.z', 'cellID.module', 'cellID.sensor']]}")
-    weirds = tracklist[mask][['ievent', 'position.x', 'position.y', 'position.z', 'cellID.module', 'cellID.sensor']]
-    weirds['lower'] = 13 * (2 * weirds['cellID.sensor'] - 5)
-    weirds['mid'] = 13 * (2 * weirds['cellID.sensor'] - 4)
-    weirds['upper'] = 13 * (2 * weirds['cellID.sensor'] - 3)
-    weirds['lower_pass'] = weirds['position.z'] > weirds['lower']
-    weirds['mid_pass_gt'] = weirds['position.z'] > weirds['mid']
-    weirds['mid_pass_lt'] = weirds['position.z'] <= weirds['mid']
-    weirds['upper_pass'] = weirds['position.z'] < weirds['upper']
-
-    print(weirds)
 
 if __name__ == "__main__":
     main()

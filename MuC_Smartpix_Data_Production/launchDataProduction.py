@@ -6,6 +6,7 @@ Docstring for MuC_Smartpix_Data_Production.launchDataProduction
 
 import numpy as np
 import os
+import glob
 import argparse
 from datetime import datetime
 from pathlib import Path
@@ -265,6 +266,9 @@ if not ops.signal and not ops.bib:
 # from bin size and total tracks, get number of track lists
 if ops.tracklist_dir is not None:
     nTracklists = len(os.listdir(ops.tracklist_dir)) # Fix later to count only relevant files
+    if sum([ops.signal, ops.bib]) != 1:
+        raise ValueError("You cannot provide both signal and bib tracklists at the same time. Please provide only one.")
+    nTracklists = len(glob.glob(f"{ops.tracklist_dir}/signal_tracks_*.txt")) if ops.signal else len(glob.glob(f"{ops.tracklist_dir}/bib_*_tracks_*.txt"))
 elif ops.pixelav_dir is not None:
     nTracklists = len(os.listdir(ops.pixelav_dir)) # Fix later to count only relevant files
 else:

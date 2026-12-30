@@ -97,7 +97,8 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             self.file_type = file_type
             self.recon_files_bib_mm = [
                 f for f in glob.glob(
-                    data_directory_path + "bib_mm_recon" + data_format + "_*." + file_type, 
+                    # data_directory_path + "bib_mm_recon" + data_format + "_*." + file_type, 
+                    data_directory_path + "bib_mm_recon" + data_format + "." + file_type, 
                     recursive=is_directory_recursive
                 ) if tag in f
             ]
@@ -109,11 +110,12 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             ]
             self.recon_files_sig = [
                 f for f in glob.glob(
-                    data_directory_path + "signal_recon" + data_format + "_*." + file_type, 
+                    data_directory_path + "signal_recon" + data_format + "_joined." + file_type, 
                     recursive=is_directory_recursive
                 ) if tag in f
             ]
             self.recon_files_sig.sort()
+            print(self.recon_files_sig)
             self.recon_files_bib_mm.sort()
             self.recon_files_bib_mp.sort()
             if (file_count_mm != None) and (file_count_mp != None) and (file_count_sig != None) :

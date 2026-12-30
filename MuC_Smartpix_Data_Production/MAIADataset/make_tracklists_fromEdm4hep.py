@@ -38,11 +38,22 @@ def main(
         float_precision=5,
         readBIB = True,
 ):
-    if directory is not None:
-            file_list = [entry.path if entry.is_file() else "" for entry in os.scandir(directory)]
-    if globStr is not None:
-        file_list = [filename for filename in glob.iglob(globStr)]
-    file_list = ["./edmTestFiles/digi_output_mugun_v32_real_nowindow.edm4hep.root"] # Hax
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--directory", help="Directory containing EDM4HEP files", default=None)
+    parser.add_argument("--globStr", help="Glob pattern for finding EDM4HEP files", default=None)
+    parser.add_argument("--files", nargs='+', help="List of EDM4HEP files to process", default=[])
+    args = parser.parse_args()
+
+    file_list = args.files
+
+    if sum([args.directory is not None, args.globStr is not None, len(args.files) > 0]) != 1:
+        raise ValueError("Please provide only one of --directory, --globStr, or --files.")
+
+    if args.directory is not None:
+            file_list = [entry.path if entry.is_file() else "" for entry in os.scandir(args.directory)]
+    if args.globStr is not None:
+        file_list = [filename for filename in glob.iglob(args.globStr)]
     for file_path in file_list:
         if break_loop:
                 break
@@ -88,7 +99,7 @@ def processEdmFileToTrack(file_path,collectionBranch = "VertexBarrelCollection",
             hitDf.filter(cond=hitDf["particle_index"]==0)
         if addMCParticle:
             hitDf = addMcToHits(hitDf,eventMcDf)
-        tracklistDf = edm4hepTracksUtils.hitDftoTracklistDf(hitDf)
+        tracklistDf = edm4hepTracksUtils.hitDftoTracklistDf(hitDf, flp=1)
 
         #####saving
         savePath = file_path+overlayStr+".simhits.csv"

@@ -26,6 +26,7 @@ import glob
 import shutil
 import time
 from pathlib import Path
+import argparse
 
 import numpy as np
 
@@ -241,8 +242,11 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
 
 
 def main():
-    datasetName = "Data_Set_20261210_235959_fullTime"
-    data_root   = Path("/local/d1/smartpixML/2026Datasets/Data_Files/") / datasetName
+    parser = argparse.ArgumentParser(description="Generate normalized TFRecords.")
+    parser.add_argument("--dataset_path", type=str, required=True, help="Path to the dataset")
+    args = parser.parse_args()
+
+    data_root   = Path(args.dataset_path)
     base_output_dir      = str(data_root / "TF_Records")
     data_directory_path  = str(data_root / "Parquet_Files") + "/"
 
