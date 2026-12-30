@@ -71,7 +71,10 @@ def hitDftoTracklistDf(hitDf: pd.DataFrame,flp=0):
     hitDf["p"] = np.sqrt(hitDf["momentum.x"]**2 + hitDf["momentum.y"]**2 + hitDf["momentum.z"]**2 )
     hitDf["pt"] = np.sqrt(hitDf["momentum.x"]**2 + hitDf["momentum.y"]**2)
     hitDf["t"] = hitDf["time"]
-    hitDf["hit_pdg"] = hitDf["MCParticles.PDG"]
+    hitDf["hit_pdg"] = hitDf["MCParticles.PDG"].fillna(11)
+    negative = hitDf.loc[hitDf["hit_pdg"] < 0, "hit_pdg"]
+    if len(negative):
+        print(f"WARNING: {len(negative)} hits have negative PDG {sorted(negative.unique())}; PixelAV does not scale their momentum correctly")
     hitDf["zglobal"] = round(hitDf["position.z"]/25e-3)*25e-3 # round to nearest pixel
     out = [getYlocalAndGamma(x, y) for x, y in zip(hitDf["position.x"], hitDf["position.y"])]
     hitDf[["ylocal", "gamma0"]] = out

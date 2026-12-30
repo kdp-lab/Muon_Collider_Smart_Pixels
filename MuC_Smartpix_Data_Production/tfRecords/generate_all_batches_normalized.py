@@ -17,7 +17,7 @@ Output directory naming: filtering_records{batch_size}_data_shuffled_{ts}_bigDat
 Usage
 -----
     cd .../MuC_Smartpix_Data_Production/tfRecords
-    python generate_all_batches_normalized.py
+    python generate_all_batches_normalized.py --dataset_path <dataset> [--eval]
 """
 
 import os
@@ -26,6 +26,7 @@ import glob
 import shutil
 import time
 from pathlib import Path
+import argparse
 
 import numpy as np
 
@@ -109,23 +110,24 @@ class OptimizedDataGeneratorNormalized(ODG.OptimizedDataGeneratorDataShuffledBig
 
 def create_normalized_tf_records(batch_size, is_single_timestamp,
                                  base_output_dir, data_directory_path,
-                                 random_seed=42):
-    """Generate one train+validation pair of normalized TFRecord directories."""
+                                 random_seed=42, eval_mode=False):
+    """Generate one train+validation pair of normalized TFRecord directories.
+    Eval turns off shuffling and looks for _joined files."""
 
     is_directory_recursive = False
     file_type      = "parquet"
-    data_format    = "3D"
+    data_format    = "2D"
     normalization  = 1
     file_fraction  = 0.8
     to_standardize = False
     transpose      = None
     x_feature_description = "all"
     filteringBIB   = True
-    shuffle_data   = True
+    shuffle_data   = not eval_mode
 
     if is_single_timestamp:
         input_shape     = (1, 13, 21)
-        time_stamps     = [19]
+        time_stamps     = [0] if data_format == "2D" else [19]
         timestamp_suffix = "single"
     else:
         input_shape     = (20, 13, 21)
@@ -161,7 +163,8 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
 
     tf_dir_train      = Path(records_dir, "tfrecords_train").resolve()
     tf_dir_validation = Path(records_dir, "tfrecords_validation").resolve()
-    os.makedirs(tf_dir_train,      exist_ok=True)
+    if not eval_mode:
+        os.makedirs(tf_dir_train,  exist_ok=True)
     os.makedirs(tf_dir_validation, exist_ok=True)
 
     # ---- file counts --------------------------------------------------------
@@ -184,29 +187,30 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
     print(f"Files sig : total={total_sig}  train={count_sig}  val={total_sig-count_sig}")
 
     # ---- training generator -------------------------------------------------
-    print("\nCreating training generator...")
-    t0 = time.time()
-    OptimizedDataGeneratorNormalized(
-        data_directory_path=data_directory_path,
-        is_directory_recursive=is_directory_recursive,
-        file_type=file_type,
-        data_format=data_format,
-        batch_size=batch_size,
-        to_standardize=to_standardize,
-        normalization=normalization,
-        file_count_mm=count_mm,
-        file_count_mp=count_mp,
-        file_count_sig=count_sig,
-        input_shape=input_shape,
-        transpose=transpose,
-        time_stamps=time_stamps,
-        tf_records_dir=str(tf_dir_train),
-        x_feature_description=x_feature_description,
-        filteringBIB=filteringBIB,
-        shuffle_data=shuffle_data,
-        random_seed=random_seed,
-    )
-    print(f"Training generator done in {time.time() - t0:.1f}s")
+    if not eval_mode: # In eval mode put all events in val.
+        print("\nCreating training generator...")
+        t0 = time.time()
+        OptimizedDataGeneratorNormalized(
+            data_directory_path=data_directory_path,
+            is_directory_recursive=is_directory_recursive,
+            file_type=file_type,
+            data_format=data_format,
+            batch_size=batch_size,
+            to_standardize=to_standardize,
+            normalization=normalization,
+            file_count_mm=count_mm,
+            file_count_mp=count_mp,
+            file_count_sig=count_sig,
+            input_shape=input_shape,
+            transpose=transpose,
+            time_stamps=time_stamps,
+            tf_records_dir=str(tf_dir_train),
+            x_feature_description=x_feature_description,
+            filteringBIB=filteringBIB,
+            shuffle_data=shuffle_data,
+            random_seed=random_seed,
+        )
+        print(f"Training generator done in {time.time() - t0:.1f}s")
 
     # ---- validation generator -----------------------------------------------
     print("\nCreating validation generator...")
@@ -223,6 +227,7 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
         file_count_mp=total_mp - count_mp,
         file_count_sig=total_sig - count_sig,
         files_from_end=True,
+        eval_mode=eval_mode,
         input_shape=input_shape,
         transpose=transpose,
         time_stamps=time_stamps,
@@ -241,8 +246,12 @@ def create_normalized_tf_records(batch_size, is_single_timestamp,
 
 
 def main():
-    datasetName = "Data_Set_2026V5_Oct"
-    data_root   = Path("/local/d1/smartpixML/2026Datasets/Data_Files/") / datasetName
+    parser = argparse.ArgumentParser(description="Generate normalized TFRecords.")
+    parser.add_argument("--dataset_path", type=str, required=True, help="Path to the dataset")
+    parser.add_argument("--eval", action="store_true", help="Use the joined signal file, with no shuffling, trimming or split")
+    args = parser.parse_args()
+
+    data_root   = Path(args.dataset_path)
     base_output_dir      = str(data_root / "TF_Records")
     data_directory_path  = str(data_root / "Parquet_Files") + "/"
 
@@ -272,6 +281,7 @@ def main():
                     base_output_dir=base_output_dir,
                     data_directory_path=data_directory_path,
                     random_seed=42,
+                    eval_mode=args.eval,
                 )
                 created.append(d)
             except Exception as e:

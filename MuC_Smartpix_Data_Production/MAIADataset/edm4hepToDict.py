@@ -4,7 +4,7 @@ Date: November 3, 2026
 Description: Utils library with Row builders for EDM4hep objects read with podio (one dict per object).
 
 Requires to be run inside the apptainer, e.g. 
-apptainer run /cvmfs/unpacked.cern.ch/ghcr.io/muoncollidersoft/mucoll-sim-ubuntu24\:v3.1-amd64
+apptainer run /cvmfs/unpacked.cern.ch/ghcr.io/muoncollidersoft/mucoll-sim-ubuntu24:v3.1-amd64
 source /opt/setup_mucoll.sh
 """
 import edm4hep
@@ -106,7 +106,7 @@ def simHitRowWithMc(h, ievt):
         row.update({f"MCParticles.{k}": v for k, v in mc.items() if k != "ievent"})
         row["MCParticles.set"] = True
     else:
-        row.update({"MCParticles.PDG":0,"MCParticles.index":-1,"MCParticles.collectionID":-1,"MCParticles.set":False})
+        row.update({"MCParticles.PDG":None,"MCParticles.index":-1,"MCParticles.collectionID":-1,"MCParticles.set":False})
         # raise ValueError("Can't use this function if the mc particle is unset")
     return row
 

@@ -59,6 +59,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             shuffle_data: bool = True,
             random_seed: int = 42,
             output3Category = False,#changes the signal/bib output of the test vectors to be a 3-dim vector for use with the ASIC model
+            eval_mode: bool = False, # joined signal files and no signal/BIB trimming
             ):
         super().__init__() 
         if tf_records_dir is None:
@@ -68,7 +69,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             random.seed(random_seed)
             np.random.seed(random_seed)
         self.file_offsets = [0]
-        allowed_features = ['cluster', 'x_profile', 'y_profile', 'x_size', 'y_size', 'y_local', 'z_global', 'total_charge', 'adjusted_hit_time', 'adjusted_hit_time_30ps_gaussian', 'adjusted_hit_time_60ps_gaussian','nPix',"x_local","nModule","pt","inVectAsic","cotAlpha","cotBeta"] #+ ["teacher_logits", "teacher_feat"]
+        allowed_features = ['cluster', 'x_profile', 'y_profile', 'x_size', 'y_size', 'y_local', 'z_global', 'total_charge', 'adjusted_hit_time', 'adjusted_hit_time_30ps_gaussian', 'adjusted_hit_time_60ps_gaussian','nPix',"x_local","nModule","pt","inVectAsic","cotAlpha","cotBeta", "index_in_tracklist"] #+ ["teacher_logits", "teacher_feat"]
         if isinstance(x_feature_description, str) and x_feature_description == "all":
             self.x_feature_description=allowed_features
         elif isinstance(x_feature_description, str):
@@ -97,7 +98,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             self.file_type = file_type
             self.recon_files_bib_mm = [
                 f for f in glob.glob(
-                    data_directory_path + "bib_mm_recon" + data_format + "_*." + file_type, 
+                    data_directory_path + "bib_mm_recon" + data_format + "_*." + file_type,
                     recursive=is_directory_recursive
                 ) if tag in f
             ]
@@ -109,14 +110,15 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             ]
             self.recon_files_sig = [
                 f for f in glob.glob(
-                    data_directory_path + "signal_recon" + data_format + "_*." + file_type, 
+                    data_directory_path + "signal_recon" + data_format + ("_joined" if eval_mode else "_*") + "." + file_type,
                     recursive=is_directory_recursive
                 ) if tag in f
             ]
             self.recon_files_sig.sort()
+            print(self.recon_files_sig)
             self.recon_files_bib_mm.sort()
             self.recon_files_bib_mp.sort()
-            if (file_count_mm != None) and (file_count_mp != None) and (file_count_sig != None) :
+            if not eval_mode and (file_count_mm != None) and(file_count_mp != None) and (file_count_sig != None) :
                 if not files_from_end:
                     self.recon_files_bib_subset_mm = self.recon_files_bib_mm[:file_count_mm]
                     self.recon_files_bib_subset_mp = self.recon_files_bib_mp[:file_count_mp]
@@ -196,8 +198,9 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             labels_df = pd.concat(all_labels_df)
             recon_df = pd.concat(all_recon_df)
             
-            eventsToTrim = len(labels_df.query("signal == 0"))
-            labels_df, recon_df, labelFileDF = trimEvents(labels_df, recon_df, labelFileDF,eventsToTrim)
+            if not eval_mode:
+                eventsToTrim = len(labels_df.query("signal == 0"))
+                labels_df, recon_df, labelFileDF = trimEvents(labels_df, recon_df, labelFileDF,eventsToTrim)
             
             # ylocal_df = pd.concat(all_ylocal_df)
             # eh_pairs = pd.concat(all_eh_pairs)
@@ -222,6 +225,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             pt = labelFileDF['pt'].values
             cotAlpha = labelFileDF['cotAlpha'].values
             cotBeta = labelFileDF['cotBeta'].values
+            index_in_tracklist = labelFileDF['index_in_tracklist'].values
             nModules_raw = z_loc_df_raw/13
             nModules_raw = nModules_raw.apply(np.floor)
             xlocals_raw = z_loc_df_raw %13
@@ -351,6 +355,8 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
                 self.x_features['cotBeta'] = cotBeta
             if 'inVectAsic' in self.x_feature_description:
                 self.x_features['inVectAsic'] = inVectAsic
+            if 'index_in_tracklist' in self.x_feature_description:
+                self.x_features['index_in_tracklist'] = index_in_tracklist
             #ADD pt, cotalpha, cotbeta, recalculated p; Add in some sort of event number
             # DATA-LEVEL SHUFFLING
             if shuffle_data:

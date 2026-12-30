@@ -6,6 +6,7 @@ Docstring for MuC_Smartpix_Data_Production.launchDataProduction
 
 import numpy as np
 import os
+import glob
 import argparse
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +22,7 @@ def run_executable(executable_path, options):
 def run_commands(commands):
     for command in commands:
         print(command)
+        print(' '.join(command))
         if "PixelAV" in command[0]:
             subprocess.run(command[1:], cwd=command[0])
         elif "ddsim" in command[0] or "pgun_lcio.py" in command[1] or "make_tracklists.py" in command[1]:
@@ -264,6 +266,9 @@ if not ops.signal and not ops.bib:
 # from bin size and total tracks, get number of track lists
 if ops.tracklist_dir is not None:
     nTracklists = len(os.listdir(ops.tracklist_dir)) # Fix later to count only relevant files
+    if sum([ops.signal, ops.bib]) != 1:
+        raise ValueError("You cannot provide both signal and bib tracklists at the same time. Please provide only one.")
+    nTracklists = len(glob.glob(f"{ops.tracklist_dir}/signal_tracks_*.txt")) if ops.signal else len(glob.glob(f"{ops.tracklist_dir}/bib_*_tracks_*.txt"))
 elif ops.pixelav_dir is not None:
     nTracklists = len(os.listdir(ops.pixelav_dir)) # Fix later to count only relevant files
 else:
@@ -281,6 +286,7 @@ elif sum(start_options_bool) != 1:
     raise ValueError("Please provide only one intermediate step directory to start from.")
 else:
     START_STEP = start_options_bool.index(True) + 1
+    print(f"Starting from step {START_STEP}")
 
 # Use date and time to create unique output directory
 if START_STEP==0:

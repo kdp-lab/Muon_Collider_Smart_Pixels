@@ -34,15 +34,27 @@ def main(
         count = 0,
         fileCountStart = 0,
         fileCountLimit = 1000,
-        filterSecondaries=True,
+        filterSecondaries=False,
         addMCParticle=True,
         float_precision=5,
-        readBIB = False,
+        readBIB = True,
 ):
-    if directory is not None:
-            file_list = [entry.path if entry.is_file() else "" for entry in os.scandir(directory)]
-    if globStr is not None:
-        file_list = [filename for filename in glob.iglob(globStr)]
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--directory", help="Directory containing EDM4HEP files", default=None)
+    parser.add_argument("--globStr", help="Glob pattern for finding EDM4HEP files", default=None)
+    parser.add_argument("--files", nargs='+', help="List of EDM4HEP files to process", default=[])
+    args = parser.parse_args()
+
+    file_list = args.files
+
+    if sum([args.directory is not None, args.globStr is not None, len(args.files) > 0]) != 1:
+        raise ValueError("Please provide only one of --directory, --globStr, or --files.")
+
+    if args.directory is not None:
+            file_list = [entry.path if entry.is_file() else "" for entry in os.scandir(args.directory)]
+    if args.globStr is not None:
+        file_list = [filename for filename in glob.iglob(args.globStr)]
     for file_path in file_list:
         if break_loop:
                 break
@@ -71,10 +83,15 @@ def processEdmFileToTrack(file_path,collectionBranch = "VertexBarrelCollection",
     """
     with uproot.open(file_path) as f:
         # print( f.keys())
+        print("Processing collectionBranch:", collectionBranch)
         vertexEventsDf,eventMcDf = collectionDfFromTree(f,collectionBranch=collectionBranch)
+        print("Number of events in vertexEventsDf:", len(vertexEventsDf))
         # print(vertexEventsDf)
         _,hitDf = collectionDfToFlatHits(vertexEventsDf)
+        print("Number of hits in hitDf:", len(hitDf))
         edm4hepTracksUtils.addDecodedCellId(hitDf)
+        hitDf = hitDf[hitDf['cellID.layer'] == 0] # Only VXB L0 for now
+        print("Number of hits in hitDf after layer filter:", len(hitDf))
         if hitDf.empty:
             print("this file empty of hits")
             return None,None
@@ -83,7 +100,7 @@ def processEdmFileToTrack(file_path,collectionBranch = "VertexBarrelCollection",
             hitDf.filter(cond=hitDf["particle_index"]==0)
         if addMCParticle:
             hitDf = addMcToHits(hitDf,eventMcDf)
-        tracklistDf = edm4hepTracksUtils.hitDftoTracklistDf(hitDf)
+        tracklistDf = edm4hepTracksUtils.hitDftoTracklistDf(hitDf, flp=1)
 
         #####saving
         savePath = file_path+overlayStr+".simhits.csv"
@@ -97,7 +114,7 @@ def processEdmFileToTrack(file_path,collectionBranch = "VertexBarrelCollection",
     
 def collectionDfFromTree(f: uproot.reading.ReadOnlyDirectory,collectionBranch = "VertexBarrelCollection",collectionBranchIndex="",mcBranch="MCParticles",getMcDf=True):
     assert isinstance(f,uproot.reading.ReadOnlyDirectory)
-    assert ("events;1" in f.keys()) or ("events;2" in f.keys()) or ("events;3" in f.keys())
+    # assert ("events;1" in f.keys()) or ("events;2" in f.keys()) or ("events;3" in f.keys())
     if collectionBranchIndex=="":
         collectionBranchIndex = "_"+collectionBranch+"_particle"
     assert collectionBranch in f["events"].keys()
@@ -122,27 +139,29 @@ def collectionDfFromTree(f: uproot.reading.ReadOnlyDirectory,collectionBranch = 
         eventMcDf=pd.DataFrame()
     return eventHitDf,eventMcDf
 
-def collectionDfToFlatHits(eventsDf:pd.DataFrame):
-    hitRows = []
-    for ievent in eventsDf.index:#works for empty rows (e.g. neutrino gun, photon gun, etc.)
-        row=eventsDf.loc[ievent]
-        firstKey = row.keys()[0]
-        for ihit in range(len(row[firstKey])):
-            hitRow = {".".join(key.split(".")[1:]):row[key][ihit] for key in row.keys()}
-            hitRow["ievent"] =ievent;
-            hitRows.append(hitRow)
-    hitDf = pd.DataFrame(hitRows)
-    return hitRows,hitDf
+# rewritted by Claude following Ryan's instruction to remove loop over rows with concat.
+def collectionDfToFlatHits(eventsDf: pd.DataFrame):
+    """
+    Flatten an events DataFrame (one row per event, each cell a per-hit array)
+    into a hit DataFrame (one row per hit), with an 'ievent' column.
+    """
+    # strip the collection prefix, e.g. "VertexBarrelCollection.position.x" -> "position.x"
+    newNames = {key: ".".join(key.split(".")[1:]) for key in eventsDf.columns}
 
-# #rewritten by claude with explode
-# def collectionDfToFlatHits(eventsDf):
-#     df = eventsDf.copy()
-#     df.columns = [".".join(k.split(".")[1:]) for k in df.columns]   # strip collection prefix
-#     cols = list(df.columns)
-#     df = df[df[cols[0]].map(len) > 0]            # drop events with no hits
-#     df["ievent"] = df.index
-#     flat = df.explode(cols).reset_index(drop=True)
-#     return None,flat.infer_objects()
+    perEventDfs = []
+    for ievent in eventsDf.index:  # works for empty events (neutrino gun, photon gun, etc.)
+        row = eventsDf.loc[ievent]
+        eventDf = pd.DataFrame({newNames[key]: np.asarray(row[key]) for key in eventsDf.columns})
+        if eventDf.empty:
+            continue
+        eventDf["ievent"] = ievent
+        perEventDfs.append(eventDf)
+
+    if not perEventDfs:
+        return None, pd.DataFrame()  # same as before: empty, no columns, so hitDf.empty is True
+    hitDf = pd.concat(perEventDfs, ignore_index=True)
+    return None, hitDf
+
 def addMcToHitsPersonal(hitDf,eventMcDf):
     rows=[]
     for ihit,hitRow in hitDf.iterrows():
