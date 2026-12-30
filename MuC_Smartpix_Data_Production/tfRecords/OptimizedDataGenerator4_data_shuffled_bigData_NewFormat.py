@@ -96,11 +96,9 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             if file_type not in ["csv", "parquet"]:
                 raise ValueError("file_type can only be \"csv\" or \"parquet\"!")
             self.file_type = file_type
-            suffix = "_joined" if eval_mode else "_*"
             self.recon_files_bib_mm = [
                 f for f in glob.glob(
-                    # data_directory_path + "bib_mm_recon" + data_format + "_*." + file_type, 
-                    data_directory_path + "bib_mm_recon" + data_format + suffix + "." + file_type,
+                    data_directory_path + "bib_mm_recon" + data_format + "_*." + file_type,
                     recursive=is_directory_recursive
                 ) if tag in f
             ]
@@ -112,7 +110,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             ]
             self.recon_files_sig = [
                 f for f in glob.glob(
-                    data_directory_path + "signal_recon" + data_format + "_*." + file_type, 
+                    data_directory_path + "signal_recon" + data_format + ("_joined" if eval_mode else "_*") + "." + file_type,
                     recursive=is_directory_recursive
                 ) if tag in f
             ]
@@ -120,7 +118,7 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             print(self.recon_files_sig)
             self.recon_files_bib_mm.sort()
             self.recon_files_bib_mp.sort()
-            if (file_count_mm != None) and (file_count_mp != None) and (file_count_sig != None) :
+            if not eval_mode and (file_count_mm != None) and(file_count_mp != None) and (file_count_sig != None) :
                 if not files_from_end:
                     self.recon_files_bib_subset_mm = self.recon_files_bib_mm[:file_count_mm]
                     self.recon_files_bib_subset_mp = self.recon_files_bib_mp[:file_count_mp]
@@ -200,8 +198,9 @@ class OptimizedDataGeneratorDataShuffledBigData(tf.keras.utils.Sequence):
             labels_df = pd.concat(all_labels_df)
             recon_df = pd.concat(all_recon_df)
             
-            eventsToTrim = len(labels_df.query("signal == 0"))
-            labels_df, recon_df, labelFileDF = trimEvents(labels_df, recon_df, labelFileDF,eventsToTrim)
+            if not eval_mode:
+                eventsToTrim = len(labels_df.query("signal == 0"))
+                labels_df, recon_df, labelFileDF = trimEvents(labels_df, recon_df, labelFileDF,eventsToTrim)
             
             # ylocal_df = pd.concat(all_ylocal_df)
             # eh_pairs = pd.concat(all_eh_pairs)

@@ -24,6 +24,5 @@ python launchDataProduction.py -c 40 -tl ${TARGET_DIR}/Track_Lists/ -sig 2>&1 | 
 python parquet_joiner.py --target_dir ${TARGET_DIR}/Parquet_Files/
 
 # Now make tfRecords
-# Warning, double check shuffling settings and make sure all files are labeled as train or test with no split
-# May also need to adjust the file naming convention if using parquet_joiner.py to join parquet files
-python tfRecords/generate_all_batches_normalized.py --dataset_path ${TARGET_DIR}/
+# --eval uses the joined signal file, with no shuffling, trimming or split
+python tfRecords/generate_all_batches_normalized.py --dataset_path ${TARGET_DIR}/ --eval
