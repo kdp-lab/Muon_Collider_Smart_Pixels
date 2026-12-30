@@ -658,6 +658,14 @@ class SmartPixModel(ABC):
 
         #update July 23, 2026, hopefully doesn't break anything
         filterTime = filterTime or getattr(self,"filteredTime",False)
+        if "index_in_tracklist" not in self.x_feature_description:
+            self.x_feature_description = self.x_feature_description + ["index_in_tracklist"]
+        self.loadTfRecords()
+        if test_generator:
+            raise ValueError("Not supported to do time filtering with inputted odg validation generator")
+        import tfLoaderUtils
+        xTest, _ = tfLoaderUtils.odgToVect(self.validation_generator)
+        tlIndex = xTest["index_in_tracklist"]
         if filterTime:
             print(f"filtering based on time to {timeStart} ns to {timeEnd} ns")
             self.filteredTime = filterTime;# same as setting it to True
@@ -708,10 +716,11 @@ class SmartPixModel(ABC):
                     print("looks like all predictions are one of 2 things")
                     threshVal = [threshVal[1]]
             print(f"Data rate at fpr {fpr_val} and threshold {threshVal}")
-            if verboseDataRate:
-                numBackPixesPostFilter[idx],numBackPixesTotal[idx],numBackPixesRejRatio[idx] = dataRateUtils.genNpixAndGetDataRate(self,predictions.ravel(),cut=threshVal)
-            else:
-                numBackPixesPostFilter[idx],numBackPixesTotal[idx],numBackPixesRejRatio[idx] = dataRateUtils.genNpixAndGetDataRate(self,predictions.ravel(),cut=threshVal,doPrintExtra = False, doPrintData=False, doPlot = False)
+            # if verboseDataRate:
+            #     numBackPixesPostFilter[idx],numBackPixesTotal[idx],numBackPixesRejRatio[idx] = dataRateUtils.genNpixAndGetDataRate(self,predictions.ravel(),cut=threshVal)
+            # else:
+            #     numBackPixesPostFilter[idx],numBackPixesTotal[idx],numBackPixesRejRatio[idx] = dataRateUtils.genNpixAndGetDat
+             #   aRate(self,predictions.ravel(),cut=threshVal,doPrintExtra = False, doPrintData=False, doPlot = False)
 
         # Store results
         self.evaluation_results = {
@@ -727,6 +736,7 @@ class SmartPixModel(ABC):
             'numBackPixesPostFilter': numBackPixesPostFilter,
             'numBackPixesTotal': numBackPixesTotal,
             'numBackPixesRejRatio': numBackPixesRejRatio,
+            'index_in_tracklist': tlIndex
         }
         
         print(f"✓ {self.modelName} evaluation completed!")
@@ -954,7 +964,7 @@ class SmartPixModel(ABC):
         # Evaluate quantized models
         if not evalAll:
             print(f"\n=== {self.modelName} Evaluation Completed! ===")
-            return
+            return eval_results
         
         for weight_bits, int_bits in self.bit_configs:
             print(f"\n2. Evaluating {weight_bits}-bit Quantized Model...")

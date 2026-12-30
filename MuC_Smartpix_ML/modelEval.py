@@ -6,6 +6,7 @@ sys.path.append('../eric/')
 import argparse
 import os
 import tf2onnx
+import pandas as pd
 
 from utils import buildFromConfig, load_config
 
@@ -32,7 +33,10 @@ def main():
     config['Model']['args']['modelPath'] = os.path.join(config['TrainingDirectory'], f"models/{config['Model']['class']}_{quantization_tag}.h5")
 
     model = buildFromConfig(config['Model'])
-    model.runEval(False)
+    eval_results = model.runEval(False)
+    eval_results = {'predictions': eval_results['predictions'].ravel(), 'index_in_tracklist': eval_results['index_in_tracklist']}
+    print(eval_results)
+    pd.DataFrame(eval_results).to_parquet(os.path.join(config['TrainingDirectory'], f'eval_{quantization_tag}.parquet'))
     
     if args.onnx:
         onnx_model_path = os.path.join(config['TrainingDirectory'], f"models/{config['Model']['class']}_{quantization_tag}.onnx")
